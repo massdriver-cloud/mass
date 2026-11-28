@@ -525,7 +525,7 @@ func peekBody(p DeploymentPeek, now time.Time, w int) []string {
 	if p.Baseline != nil {
 		out = append(out, styleMuted.Render(clip("against the last completed provision, "+ago(now, createdAt(*p.Baseline)), w)))
 	} else {
-		out = append(out, styleMuted.Render(clip("no completed provision before it, so every param is new", w)))
+		out = append(out, styleMuted.Render(clip("no earlier completed provision found, so every param shows as new", w)))
 	}
 	return append(out, paramLines(p.Params, w)...)
 }
