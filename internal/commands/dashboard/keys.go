@@ -12,7 +12,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"gopkg.in/yaml.v3"
 )
 
@@ -253,12 +252,18 @@ func DefaultKeymap() Keymap {
 	return k
 }
 
+// interrupt is never rebound, so no file can lock anyone in.
+const interrupt = "ctrl+c"
+
 func newKeymap(overrides map[action][]string) (Keymap, error) {
 	k := Keymap{keys: map[keyContext]map[action][]string{}, actions: map[keyContext]map[string]action{}}
 	for _, b := range defaultBindings {
 		keys := b.keys
 		if o, ok := overrides[b.action]; ok {
 			keys = o
+			if slices.Contains(b.keys, interrupt) && !slices.Contains(keys, interrupt) {
+				keys = append(slices.Clone(keys), interrupt)
+			}
 		}
 		if k.keys[b.ctx] == nil {
 			k.keys[b.ctx], k.actions[b.ctx] = map[action][]string{}, map[string]action{}
@@ -403,10 +408,24 @@ func (k Keymap) expand(text string) string {
 
 var keyNames = func() map[string]bool {
 	names := map[string]bool{}
-	for t := tea.KeyF20; t <= tea.KeyBackspace; t++ {
-		if s := t.String(); s != "" && t != tea.KeyRunes && t != tea.KeySpace {
-			names[s] = true
+	for _, n := range []string{
+		"esc", "enter", "tab", "shift+tab", "backspace", "delete", "insert",
+		"up", "down", "left", "right", "shift+up", "shift+down", "shift+left", "shift+right",
+		"ctrl+up", "ctrl+down", "ctrl+left", "ctrl+right", "ctrl+shift+up", "ctrl+shift+down", "ctrl+shift+left", "ctrl+shift+right",
+		"home", "end", "shift+home", "shift+end", "ctrl+home", "ctrl+end", "ctrl+shift+home", "ctrl+shift+end",
+		"pgup", "pgdown", "ctrl+pgup", "ctrl+pgdown",
+		"ctrl+@", "ctrl+\\", "ctrl+]", "ctrl+^", "ctrl+_",
+	} {
+		names[n] = true
+	}
+	// ctrl+i, ctrl+m, and ctrl+[ arrive as tab, enter, and esc.
+	for c := 'a'; c <= 'z'; c++ {
+		if c != 'i' && c != 'm' {
+			names["ctrl+"+string(c)] = true
 		}
+	}
+	for i := 1; i <= 20; i++ {
+		names[fmt.Sprintf("f%d", i)] = true
 	}
 	return names
 }()
@@ -430,6 +449,41 @@ func normalizeKey(key string) (string, bool) {
 	return base, true
 }
 
+func readKeyList(name action, node yaml.Node) ([]string, error) {
+	var raw []string
+	switch {
+	case node.Kind == yaml.ScalarNode && node.Tag == "!!null":
+	case node.Kind == yaml.ScalarNode:
+		raw = []string{node.Value}
+	default:
+		if err := node.Decode(&raw); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	defaults := map[string]bool{}
+	for _, b := range defaultBindings {
+		if b.action == name {
+			for _, key := range b.keys {
+				defaults[key] = true
+			}
+		}
+	}
+	keys := []string{}
+	for _, key := range raw {
+		norm, ok := normalizeKey(key)
+		if !ok {
+			return nil, fmt.Errorf("%s: no key %q", name, key)
+		}
+		if norm == interrupt && !defaults[interrupt] {
+			return nil, fmt.Errorf("%s: %s always quits and cannot be bound to anything else", name, interrupt)
+		}
+		if !slices.Contains(keys, norm) {
+			keys = append(keys, norm)
+		}
+	}
+	return keys, nil
+}
+
 // DefaultKeysPath is where the dashboard looks for key bindings when
 // --keys is not given; empty when there is no home to look in.
 func DefaultKeysPath(getenv func(string) string) string {
@@ -444,10 +498,10 @@ func DefaultKeysPath(getenv func(string) string) string {
 	return ""
 }
 
-// LoadKeys reads key bindings from name in fsys. A missing file is the
-// built-in keys unless required.
-func LoadKeys(fsys fs.FS, name string, required bool) (Keymap, error) {
-	f, err := fsys.Open(name)
+// LoadKeys reads key bindings from the file open opens at path. A missing
+// file is the built-in keys unless required.
+func LoadKeys(open func(path string) (io.ReadCloser, error), path string, required bool) (Keymap, error) {
+	f, err := open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		if required {
 			return Keymap{}, errors.New("no such file")
@@ -465,7 +519,7 @@ func LoadKeys(fsys fs.FS, name string, required bool) (Keymap, error) {
 // keys that do it.
 func ReadKeys(r io.Reader) (Keymap, error) {
 	var file struct {
-		Keys map[string][]string `yaml:"keys"`
+		Keys map[string]yaml.Node `yaml:"keys"`
 	}
 	dec := yaml.NewDecoder(r)
 	dec.KnownFields(true)
@@ -481,15 +535,9 @@ func ReadKeys(r io.Reader) (Keymap, error) {
 		if !known[name] {
 			return Keymap{}, fmt.Errorf("no action %q", name)
 		}
-		keys := []string{}
-		for _, key := range file.Keys[name] {
-			norm, ok := normalizeKey(key)
-			if !ok {
-				return Keymap{}, fmt.Errorf("%s: no key %q", name, key)
-			}
-			if !slices.Contains(keys, norm) {
-				keys = append(keys, norm)
-			}
+		keys, err := readKeyList(name, file.Keys[name])
+		if err != nil {
+			return Keymap{}, err
 		}
 		overrides[name] = keys
 	}

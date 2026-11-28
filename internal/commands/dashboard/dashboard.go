@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -96,13 +95,7 @@ func openKeys(path string) (Keymap, error) {
 			return DefaultKeymap(), nil
 		}
 	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return Keymap{}, err
-	}
-	root := filepath.VolumeName(abs) + string(filepath.Separator)
-	name := filepath.ToSlash(strings.TrimPrefix(abs, root))
-	keys, err := LoadKeys(os.DirFS(root), name, required)
+	keys, err := LoadKeys(func(p string) (io.ReadCloser, error) { return os.Open(p) }, path, required)
 	if err != nil {
 		return Keymap{}, fmt.Errorf("key bindings in %s: %w", path, err)
 	}

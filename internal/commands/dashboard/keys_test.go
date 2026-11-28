@@ -1,6 +1,7 @@
 package dashboard_test
 
 import (
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -38,7 +39,12 @@ func TestLoadKeys(t *testing.T) {
 		{name: "unknown action", file: "keys:\n  aprove: [y]\n", wantErr: []string{`no action "aprove"`}},
 		{name: "unknown key", file: "keys:\n  quit: [ctl+c]\n", wantErr: []string{"quit", `no key "ctl+c"`}},
 		{name: "malformed", file: "keys:\n  approve: [y\n", wantErr: []string{"yaml"}},
-		{name: "not a list", file: "keys:\n  approve: y\n", wantErr: []string{"yaml"}},
+		{name: "one key", file: "keys:\n  approve: Y\n"},
+		{name: "no keys", file: "keys:\n  deploy:\n"},
+		{name: "not a list", file: "keys:\n  approve: {y: n}\n", wantErr: []string{"approve:", "yaml"}},
+		{name: "a list of lists", file: "keys:\n  approve: [[y]]\n", wantErr: []string{"approve:", "yaml"}},
+		{name: "interrupt kept", file: "keys:\n  quit: []\n  force_quit: [f12]\n  cancel: [esc]\n"},
+		{name: "interrupt elsewhere", file: "keys:\n  approve: [ctrl+c]\n", wantErr: []string{"approve: ctrl+c always quits"}},
 		{name: "unknown setting", file: "key:\n  approve: [y]\n", wantErr: []string{"field key not found"}},
 		{name: "two actions in one context", file: "keys:\n  approve: [x]\n", wantErr: []string{"x is bound to both approve and reject in deployments"}},
 		{name: "two actions on one screen", file: "keys:\n  logs_top: [g]\n", wantErr: []string{"g is bound to both", "logs_top in logs", "toggle_projects in map"}},
@@ -51,7 +57,8 @@ func TestLoadKeys(t *testing.T) {
 			if !tc.missing {
 				fsys["dashboard.yaml"] = &fstest.MapFile{Data: []byte(tc.file)}
 			}
-			_, err := dashboard.LoadKeys(fsys, "dashboard.yaml", tc.required)
+			open := func(name string) (io.ReadCloser, error) { return fsys.Open(name) }
+			_, err := dashboard.LoadKeys(open, "dashboard.yaml", tc.required)
 			if len(tc.wantErr) == 0 {
 				if err != nil {
 					t.Fatalf("err = %v", err)
@@ -65,6 +72,71 @@ func TestLoadKeys(t *testing.T) {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("err = %q, want it to say %q", err, want)
 				}
+			}
+		})
+	}
+}
+
+func TestDefaultKeymap(t *testing.T) {
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("the built-in keys do not load: %v", r)
+		}
+	}()
+	dashboard.DefaultKeymap()
+}
+
+func TestKeyNames(t *testing.T) {
+	emitted := map[string]bool{"space": true}
+	for k := tea.KeyType(-200); k <= 127; k++ {
+		emitted[k.String()] = true
+	}
+	names := []string{
+		"esc", "enter", "tab", "shift+tab", "pgup", "pgdown", "shift+up", "shift+down",
+		"home", "end", "space", "up", "down", "left", "right", "f1", "f20",
+	}
+	for c := 'a'; c <= 'z'; c++ {
+		if c != 'i' && c != 'm' && c != 'c' && c != 's' {
+			names = append(names, "ctrl+"+string(c))
+		}
+	}
+	for _, name := range names {
+		if !emitted[name] {
+			t.Errorf("bubbletea never reports %q", name)
+		}
+		if _, err := dashboard.ReadKeys(strings.NewReader("keys:\n  discard: [\"" + name + "\"]\n")); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestInterrupt(t *testing.T) {
+	tests := []struct {
+		name     string
+		file     string
+		tutorial bool
+		keys     []string
+	}{
+		{name: "quit unbound", file: "keys:\n  quit: []\n"},
+		{name: "quit rebound", file: "keys:\n  quit: [Q]\n"},
+		{name: "tutorial", file: "keys:\n  quit: [Q]\n", tutorial: true},
+		{name: "write-up", file: "keys:\n  force_quit: []\n", keys: []string{"w"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var api dashboard.API = fixture()
+			cfg := config(&opener{})
+			if tc.tutorial {
+				api, cfg = dashboard.Tutorial(dashboard.Config{Now: fixedNow, EventPoll: time.Millisecond})
+			}
+			cfg.Keys = keymap(t, tc.file)
+			m := press(loaded(t, api, cfg, 200, 48), tc.keys...)
+			_, cmd := pressCmd(m, "ctrl+c")
+			if cmd == nil {
+				t.Fatal("ctrl+c did nothing")
+			}
+			if _, quit := cmd().(tea.QuitMsg); !quit {
+				t.Error("ctrl+c did not quit")
 			}
 		})
 	}
