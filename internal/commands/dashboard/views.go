@@ -27,7 +27,7 @@ func (m Model) View() string {
 	if m.graph != nil && m.post == nil {
 		body = overlayFirstLine(body, m.incidentBanner())
 	}
-	if m.tutorial.on && m.graph != nil {
+	if m.tutorial.on && m.graph != nil && m.post == nil {
 		body = m.tutorialOverlay(body)
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, fit.Render(m.header()), fit.Render(body), fit.Render(m.ticker()), m.footer())
@@ -342,7 +342,7 @@ func note(color lipgloss.Color, mark, text string) string {
 }
 
 func (m Model) footer() string {
-	if m.tutorial.on {
+	if m.tutorial.on && m.post == nil {
 		return m.tutorialFooter()
 	}
 	if m.searching {
