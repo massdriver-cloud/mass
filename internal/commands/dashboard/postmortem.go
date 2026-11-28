@@ -131,6 +131,7 @@ func (m Model) savePostmortem() (Model, tea.Cmd) {
 	switch p.mode {
 	case postEdit:
 		p.md = p.editor.Value()
+		p.page.SetContent(renderMarkdown(p.md, p.w))
 	case postDiscard:
 		p.mode = postRead
 	case postRead:
@@ -199,7 +200,7 @@ func (p *postmortem) keys() [][2]string {
 	case postEdit:
 		return [][2]string{{"ctrl+s", "save"}, {"esc", "preview"}}
 	case postDiscard:
-		return [][2]string{{"y", "discard"}, {"n", "keep editing"}}
+		return [][2]string{{"y", "discard"}, {"n", "keep changes"}}
 	case postRead:
 	}
 	return [][2]string{{"↑↓ pgup pgdn", "scroll"}, {"g G", "top/bottom"}, {"e", "edit"}, {"ctrl+s", "save"}, {"q", "close"}}

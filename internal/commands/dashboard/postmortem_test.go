@@ -1,6 +1,7 @@
 package dashboard_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -224,7 +225,7 @@ func TestPostmortemFooter(t *testing.T) {
 	}{
 		{name: "reading", want: []string{"↑↓ pgup pgdn scroll", "g G top/bottom", "e edit", "ctrl+s save", "q close"}, unwanted: []string{"1-5 tabs"}},
 		{name: "editing", keys: []string{"e"}, want: []string{"ctrl+s save", "esc preview"}, unwanted: []string{"e edit", "q close"}},
-		{name: "asking", keys: []string{"e", "x", "esc", "q"}, want: []string{"y discard", "n keep editing"}, unwanted: []string{"e edit"}},
+		{name: "asking", keys: []string{"e", "x", "esc", "q"}, want: []string{"y discard", "n keep changes"}, unwanted: []string{"e edit"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -240,5 +241,52 @@ func TestPostmortemFooter(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestPostmortemSaveFails(t *testing.T) {
+	tests := []struct {
+		name  string
+		disk  *disk
+		toast string
+	}{
+		{name: "the markdown", disk: &disk{err: errors.New("disk full"), failOn: incidentFile + ".md"}, toast: "could not write " + incidentFile + ".md: disk full"},
+		{name: "the recording", disk: &disk{err: errors.New("disk full")}, toast: "could not write " + incidentFile + ".json: disk full"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m := save(t, press(incidentScenario(t, tc.disk), "w", "e", "Draft", "esc"))
+			out := view(m)
+			if !strings.Contains(out, tc.toast) || !strings.Contains(out, "unsaved") {
+				t.Errorf("a failed save should say so and stay unsaved:\n%s", out)
+			}
+			if out := view(press(m, "q")); !strings.Contains(out, "discard changes? y/n") {
+				t.Errorf("q after a failed save should ask first:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestPostmortemEditsDuringASave(t *testing.T) {
+	m, write := pressCmd(press(incidentScenario(t, &disk{}), "w", "e", "Draft"), "ctrl+s")
+	m = press(m, " more")
+	next, _ := m.Update(write())
+	m = next.(dashboard.Model) //nolint:errcheck,forcetypeassert // Update always returns a Model
+	if out := view(m); !strings.Contains(out, "unsaved") {
+		t.Errorf("edits made after the save started should stay unsaved:\n%s", out)
+	}
+	if out := view(press(m, "esc", "q")); !strings.Contains(out, "discard changes? y/n") {
+		t.Errorf("q should ask before dropping them:\n%s", out)
+	}
+}
+
+func TestPostmortemNowhereToSave(t *testing.T) {
+	m := press(loaded(t, fixture(), config(&opener{}), 200, 48), "3", "w")
+	m, cmd := pressCmd(m, "ctrl+s")
+	if cmd != nil {
+		t.Error("ctrl+s should start nothing without a place to write")
+	}
+	if out := view(m); !strings.Contains(out, "nowhere to save the write-up") {
+		t.Errorf("ctrl+s should say it cannot save:\n%s", out)
 	}
 }

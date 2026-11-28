@@ -76,6 +76,7 @@ func TestTutorialKeys(t *testing.T) {
 		{name: "left goes back", keys: []string{"right", "right", "left"}, want: "2/18", tutorial: true},
 		{name: "left stops at the first", keys: []string{"left", "left"}, want: "1/18", tutorial: true},
 		{name: "other keys do nothing", keys: []string{"right", "2", "v", "y"}, want: "2/18", tutorial: true},
+		{name: "w opens no write-up", keys: []string{"right", "w", "e"}, want: "2/18", tutorial: true},
 		{name: "q quits", keys: []string{"q"}, quits: true, tutorial: true},
 		{name: "esc quits", keys: []string{"right", "esc"}, quits: true, tutorial: true},
 		{name: "past the last step the map is yours", keys: append(repeat("right", 18), "2"), want: "RUNTIMES"},
@@ -96,6 +97,9 @@ func TestTutorialKeys(t *testing.T) {
 			out := view(m)
 			if !strings.Contains(out, tc.want) {
 				t.Errorf("view is missing %q:\n%s", tc.want, out)
+			}
+			if strings.Contains(out, "WRITE-UP") {
+				t.Errorf("the tutorial should not open a write-up:\n%s", out)
 			}
 			if got := strings.Contains(out, "→ next") || strings.Contains(out, "→ explore"); got != tc.tutorial {
 				t.Errorf("tutorial footer shown %v, want %v", got, tc.tutorial)

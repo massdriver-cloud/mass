@@ -14,12 +14,13 @@ import (
 )
 
 type disk struct {
-	files map[string]string
-	err   error
+	files  map[string]string
+	err    error
+	failOn string
 }
 
 func (d *disk) write(name string, data []byte) error {
-	if d.err != nil {
+	if d.err != nil && (d.failOn == "" || d.failOn == name) {
 		return d.err
 	}
 	if d.files == nil {
