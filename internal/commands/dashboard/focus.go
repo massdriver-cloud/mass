@@ -99,6 +99,10 @@ const recentQuery = `query dashboardRecent($organizationId: ID!) {
 }`
 
 func (a *gqlAPI) EnvironmentsByID(ctx context.Context, ids []string, cursor string) ([]Environment, string, error) {
+	return a.environments(ctx, "dashboardEnvironments", environmentsByIDQuery, ids, cursor)
+}
+
+func (a *gqlAPI) environments(ctx context.Context, op, query string, ids []string, cursor string) ([]Environment, string, error) {
 	cur := map[string]any{"limit": pageLimit}
 	if cursor != "" {
 		cur["next"] = cursor
@@ -107,7 +111,7 @@ func (a *gqlAPI) EnvironmentsByID(ctx context.Context, ids []string, cursor stri
 	var data struct {
 		Page page[Environment] `json:"environments"`
 	}
-	err := a.request(ctx, "dashboardEnvironments", environmentsByIDQuery, vars, &data)
+	err := a.request(ctx, op, query, vars, &data)
 	return data.Page.Items, data.Page.Cursor.Next, err
 }
 
@@ -161,7 +165,7 @@ func loadAround(ctx context.Context, api API, focus string, depth int) ([]Enviro
 	r := reach{loaded: map[string]Environment{}}
 	ring := []string{focus}
 	for hop := 0; hop <= depth && len(ring) > 0; hop++ {
-		envs, err := loadIDs(ctx, api, ring)
+		envs, err := loadIDs(ctx, ring, api.EnvironmentsByID)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -208,12 +212,12 @@ func (r *reach) add(asked []string, envs []Environment) []string {
 	return next
 }
 
-func loadIDs(ctx context.Context, api API, ids []string) ([]Environment, error) {
+func loadIDs(ctx context.Context, ids []string, read func(context.Context, []string, string) ([]Environment, string, error)) ([]Environment, error) {
 	var out []Environment
 	for start := 0; start < len(ids); start += maxEnvironmentIDs {
 		batch := ids[start:min(start+maxEnvironmentIDs, len(ids))]
 		page := func(ctx context.Context, cursor string) ([]Environment, string, error) {
-			return api.EnvironmentsByID(ctx, batch, cursor)
+			return read(ctx, batch, cursor)
 		}
 		envs, err := drainAs(ctx, "read environments", page)
 		if err != nil {

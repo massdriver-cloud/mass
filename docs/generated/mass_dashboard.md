@@ -28,7 +28,7 @@ On the map, `n` and `N` pick an instance in the selected environment's side pane
 
 **Deployments** is where deployments get decided. It lists the deployments of the instances in view: first those awaiting approval, with who proposed each one, how long ago, and their message; then those in flight and how long they have run; then, dimmer, the 20 most recent to finish. `enter` shows the selected deployment's environment on the map, and `f` follows its logs across the whole screen. `c` shows its configuration: the message, the bundle version, and each param it changes since the instance's last completed provision, with anything that looks like a secret masked. `y` approves a deployment awaiting approval, and `c` in that confirmation shows its configuration before you decide. `x` rejects one; type a reason before pressing `enter` and it is kept in the deployment's stash under `review/rejection`. If the reason cannot be saved, the deployment is still rejected and the dashboard says so. `--read-only` turns off `y` and `x` too.
 
-A live ticker follows the audit log. When something happens, its environment lights up on the map, and a deployment event re-reads what is in view.
+A live ticker follows the audit log. When something happens, its environment lights up on the map. A deployment or an alarm re-reads the status of what is in view; an instance or a connection added or removed, or a remote reference or environment default set, re-reads the map itself. `--refresh` also re-reads the status of what is in view on a timer, except while every environment in view streams its stash, and `r` re-reads everything.
 
 **Replay** plays the audit log back, from five minutes to 24 hours ago, onto the map, so you can watch a rollout, an incident, or a busy afternoon move across your environments.
 
@@ -76,7 +76,7 @@ mass dashboard [flags]
       --palette string     Colors and backdrop: night, blueprint, rain (default "night")
       --playback string    Replay an incident recording written with w, offline
       --read-only          Turn off approving, rejecting, and deploying
-      --refresh duration   How often to re-read the organization; 0 reads once (default 30s)
+      --refresh duration   How often to re-read the status, deployments, and alarms of the instances in view, unless every environment in view streams; 0 re-reads them only when the audit log shows a change (default 30s)
       --render string      How the map's dots are drawn: braille dots, or solid blocks for terminals that draw block characters themselves, such as Ghostty (default "braille")
       --stash duration     How often to read the stash when it cannot be streamed, as when the profile signs in without a personal access token or while a stream reconnects; 0 reads it with each refresh (default 3s)
       --theme string       How the map is drawn: constellation, metro, radar, plain (default "constellation")

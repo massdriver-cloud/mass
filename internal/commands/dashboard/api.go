@@ -29,6 +29,10 @@ import (
 // page and the cursor for the next, empty on the last page.
 type API interface {
 	EnvironmentsByID(ctx context.Context, ids []string, cursor string) ([]Environment, string, error)
+	// EnvironmentStatus reads only what changes from moment to moment in
+	// each environment: its instances' status, versions, latest deployment,
+	// and alarms.
+	EnvironmentStatus(ctx context.Context, ids []string, cursor string) ([]Environment, string, error)
 	Directory(ctx context.Context, cursor string) ([]Place, string, error)
 	RecentEnvironment(ctx context.Context) (string, error)
 	Runtimes(ctx context.Context, cursor string) ([]Runtime, string, error)
@@ -283,13 +287,16 @@ func cleanSnapshot(snap *Snapshot) {
 	}
 	for i := range snap.Environments {
 		for j := range snap.Environments[i].Instances {
-			inst := &snap.Environments[i].Instances[j]
-			inst.DeployedVersion, inst.AvailableUpgrade = clean(inst.DeployedVersion), clean(inst.AvailableUpgrade)
-			cleanBundle(inst.Bundle)
-			if inst.LatestProvision != nil {
-				cleanBundle(inst.LatestProvision.Bundle)
-			}
+			cleanInstance(&snap.Environments[i].Instances[j])
 		}
+	}
+}
+
+func cleanInstance(inst *Instance) {
+	inst.DeployedVersion, inst.AvailableUpgrade = clean(inst.DeployedVersion), clean(inst.AvailableUpgrade)
+	cleanBundle(inst.Bundle)
+	if inst.LatestProvision != nil {
+		cleanBundle(inst.LatestProvision.Bundle)
 	}
 }
 
