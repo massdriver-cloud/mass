@@ -123,41 +123,43 @@ func (x *svg) plain(w, h int) {
 	sheet := newPlainSheet(s.Graph, w, h)
 	cell := func(c [2]int) Point { return Point{X: float64(c[0] * 2), Y: float64(c[1]*4 + 3)} }
 	fs := x.font(3.2)
-	advance := func(text string) float64 { return float64(runewidth.StringWidth(text)) * fs * 0.62 / x.k }
 	for _, envs := range plainRows(s.Graph) {
 		if at, ok := sheet.headers[envs[0].ProjectID]; ok {
 			header := cmp.Or(envs[0].ProjectName, envs[0].ProjectID, "More")
 			x.text(cell(at), 0, 0, header, fs, projectColor(s.Graph, envs[0].ProjectID), "start", true)
 		}
 		for _, env := range envs {
-			at, ok := sheet.cells[env.ID]
-			if !ok {
-				continue
-			}
-			p := cell(at)
-			color := statusColor(env.Health())
-			if env.Unloaded || env.Restricted {
-				color = colorFaint
-			}
-			x.text(p, 0, 0, "●", fs, color, "start", false)
-			name, nameColor := env.Name, colorText
-			if env.ID == s.Selected {
-				nameColor = colorTeal
-			}
-			x.text(p, 6*x.k, 0, name, fs, nameColor, "start", env.ID == s.Selected)
-			col := 2 * float64(4+min(24, max((sheet.colW-2)/2, 10)))
-			edge := float64(2 * (at[0] + sheet.colW - 2))
-			for _, f := range s.plainFacts(env) {
-				if p.X+col+advance(f.text) > edge {
-					break
-				}
-				x.text(p, col*x.k, 0, f.text, fs, f.color, "start", f.bold)
-				col += advance(f.text) + 4
+			if at, ok := sheet.cells[env.ID]; ok {
+				x.plainLine(env, cell(at), at, sheet.colW, fs)
 			}
 		}
 	}
 	if sheet.more > 0 {
 		x.text(cell(sheet.moreAt), 0, 0, fmt.Sprintf("+%d more", sheet.more), fs, colorFaint, "start", false)
+	}
+}
+
+func (x *svg) plainLine(env *EnvNode, p Point, at [2]int, colW int, fs float64) {
+	s := x.scene
+	advance := func(text string) float64 { return float64(runewidth.StringWidth(text)) * fs * 0.62 / x.k }
+	color := statusColor(env.Health())
+	if env.Unloaded || env.Restricted {
+		color = colorFaint
+	}
+	x.text(p, 0, 0, "●", fs, color, "start", false)
+	nameColor := colorText
+	if env.ID == s.Selected {
+		nameColor = colorTeal
+	}
+	x.text(p, 6*x.k, 0, env.Name, fs, nameColor, "start", env.ID == s.Selected)
+	col := 2 * float64(4+min(24, max((colW-2)/2, 10)))
+	edge := float64(2 * (at[0] + colW - 2))
+	for _, f := range s.plainFacts(env) {
+		if p.X+col+advance(f.text) > edge {
+			break
+		}
+		x.text(p, col*x.k, 0, f.text, fs, f.color, "start", f.bold)
+		col += advance(f.text) + 4
 	}
 }
 
