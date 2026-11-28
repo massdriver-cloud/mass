@@ -220,6 +220,9 @@ func waitForDeploymentWithLogs(ctx context.Context, api DeployAPI, id string, w 
 		fmt.Fprintln(os.Stderr, "warning: log streaming requires a personal access token (mds_*/md_*); falling back to status polling")
 		return waitForDeployment(ctx, api, id, DeploymentTimeout)
 	}
+	if errors.Is(err, context.Canceled) {
+		return nil, err
+	}
 	if err != nil {
 		return nil, fmt.Errorf("tail logs for deployment %s: %w", id, err)
 	}

@@ -128,8 +128,6 @@ func FollowEnvironment(ctx context.Context, api FollowAPI, envID string, w io.Wr
 	}
 }
 
-// streamEnded is FollowEnvironment's result when the event stream closes:
-// nil when the server ended it, and the connection's error otherwise.
 func streamEnded(events *streaming.Stream[types.Event], envID string) error {
 	if err := events.Err(); err != nil {
 		return fmt.Errorf("environment events for %s: %w", envID, err)
