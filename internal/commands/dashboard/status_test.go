@@ -173,3 +173,31 @@ func TestStatusQueryRetriesSmallerPages(t *testing.T) {
 		t.Errorf("limits = %v, want %v", client.limits, want)
 	}
 }
+
+func TestStatusEventDuringARead(t *testing.T) {
+	api := fixture()
+	var tm tea.Model = dashboard.NewModel(api, config(&opener{}))
+	tm, _ = tm.Update(tea.WindowSizeMsg{Width: 200, Height: 48})
+	tm, queue := pumpFor(t, tm, []tea.Cmd{tm.Init()}, 12)
+	m, read := pressCmd(tm.(dashboard.Model), "r") //nolint:errcheck,forcetypeassert // Update always returns a Model
+
+	deployed := dashboard.Event{ID: "d1", Type: "deployment.completed", EnvID: "care-dev", At: fixedNow()}
+	api.eventReads = append(make([]dashboard.Log, api.eventCalls), dashboard.Log{Events: []dashboard.Event{deployed}})
+	calls, reads, statuses := api.eventCalls, len(api.envReads), len(api.statusReads)
+	tm = m
+	for range 40 {
+		if api.eventCalls > calls {
+			break
+		}
+		tm, queue = pumpFor(t, tm, queue, 1)
+	}
+	if api.eventCalls <= calls || len(api.statusReads) != statuses {
+		t.Fatalf("read the audit log %d more times and status %d; want the event to land while the read is in flight",
+			api.eventCalls-calls, len(api.statusReads)-statuses)
+	}
+	pumpFor(t, tm, append(queue, read), 40)
+	if len(api.statusReads) != statuses+1 || len(api.envReads) != reads+firstReads {
+		t.Errorf("read status %d times and the layout %d; want the read in flight, then one status read",
+			len(api.statusReads)-statuses, len(api.envReads)-reads)
+	}
+}

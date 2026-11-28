@@ -136,7 +136,7 @@ func TestAnnotationsStopForAServiceAccount(t *testing.T) {
 	}{
 		{name: "a person reads them each time", kind: viewer.KindAccount, wantNotes: 2, wantRead: 2},
 		{name: "a service account never asks", kind: viewer.KindServiceAccount},
-		{name: "a refusal stops the asking", kind: viewer.KindAccount, refuse: forbidden, wantNotes: 1},
+		{name: "a refusal by its text asks again, quietly", kind: viewer.KindAccount, refuse: forbidden, wantNotes: 2},
 		{name: "a 403 stops the asking", kind: viewer.KindAccount, refuse: &graphql.HTTPError{StatusCode: http.StatusForbidden}, wantNotes: 1},
 		{name: "a failure asks again", kind: viewer.KindAccount, refuse: errors.New("boom"), wantNotes: 2, wantErr: true},
 	}
