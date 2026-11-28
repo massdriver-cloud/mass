@@ -75,7 +75,7 @@ func TestTutorialKeys(t *testing.T) {
 		{name: "space and enter go forward", keys: []string{" ", "enter", "right"}, want: "4/18", tutorial: true},
 		{name: "left goes back", keys: []string{"right", "right", "left"}, want: "2/18", tutorial: true},
 		{name: "left stops at the first", keys: []string{"left", "left"}, want: "1/18", tutorial: true},
-		{name: "other keys do nothing", keys: []string{"right", "2", "v", "y"}, want: "2/18", tutorial: true},
+		{name: "other keys do nothing", keys: []string{"right", "2", "v", "y", "l", "h"}, want: "2/18", tutorial: true},
 		{name: "q quits", keys: []string{"q"}, quits: true, tutorial: true},
 		{name: "esc quits", keys: []string{"right", "esc"}, quits: true, tutorial: true},
 		{name: "past the last step the map is yours", keys: append(repeat("right", 18), "2"), want: "RUNTIMES"},
@@ -110,6 +110,21 @@ func repeat(key string, n int) []string {
 		keys[i] = key
 	}
 	return keys
+}
+
+func TestTutorialStepBeforeLoad(t *testing.T) {
+	api, cfg := dashboard.Tutorial(dashboard.Config{Now: fixedNow, EventPoll: time.Millisecond})
+	var m tea.Model = dashboard.NewModel(api, cfg)
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 200, Height: 50})
+	m = press(m.(dashboard.Model), "right") //nolint:errcheck,forcetypeassert // Update always returns a Model
+	model := pump(t, m, []tea.Cmd{m.Init()}, 12)
+	out := view(model)
+	if !strings.Contains(out, "2/18") || !strings.Contains(out, "Rings") {
+		t.Errorf("view is not on the second step:\n%s", out)
+	}
+	if model.Selected() != "data-prod" {
+		t.Errorf("selected %q, want data-prod", model.Selected())
+	}
 }
 
 func TestTutorialOrganization(t *testing.T) {
