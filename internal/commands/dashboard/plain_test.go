@@ -15,7 +15,7 @@ func TestPlainTheme(t *testing.T) {
 	cfg.Theme = dashboard.ThemePlain
 	m := loaded(t, fixture(), cfg, 160, 48)
 	out := view(m)
-	for _, want := range []string{"Platform", "Care", "Billing", "▲ 1 alarming", "⟳ 1 deploying", "↑ 1", "1/2 up"} {
+	for _, want := range []string{"Platform", "Care", "Billing", "More", "secret-prod", "▲ 1 alarming", "⟳ 1 deploying", "↑ 1", "1/2 up"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the plain view is missing %q:\n%s", want, out)
 		}
