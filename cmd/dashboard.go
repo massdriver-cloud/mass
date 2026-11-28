@@ -34,7 +34,7 @@ func NewCmdDashboard() *cobra.Command {
 	cmd.Flags().Bool("watch", false, "Jump to any alarm that starts firing in view while the dashboard is open, and send a desktop notification")
 	cmd.Flags().Bool("read-only", false, "Turn off approving, rejecting, and deploying")
 	cmd.Flags().String("playback", "", "Replay an incident recording written with w, offline")
-	cmd.Flags().Bool("tutorial", false, "Walk through what the map shows on a made-up organization, offline")
+	cmd.Flags().Bool("tutorial", false, "Walk through what the map shows, offline, on a made-up organization of its own; cannot be combined with --theme, --watch, --read-only, --env, --depth, or --playback")
 	return cmd
 }
 
@@ -100,8 +100,7 @@ func runDashboard(cmd *cobra.Command, _ []string) error {
 	}
 	ctx := context.Background()
 	if tutorial {
-		api, cfg := dashboard.Tutorial(dashboard.Config{Render: render, Flashes: flashes})
-		return dashboard.Run(ctx, api, dashboard.Options{Config: cfg, Palette: palette})
+		return runTutorial(ctx, cmd, dashboard.Options{Config: dashboard.Config{Render: render, Flashes: flashes}, Palette: palette})
 	}
 	if playback != "" {
 		return playRecording(ctx, playback, dashboard.Options{Config: dashboard.Config{Theme: theme, Render: render, ReadOnly: true}, Palette: palette})
@@ -124,6 +123,17 @@ func runDashboard(cmd *cobra.Command, _ []string) error {
 		Focus:     focus,
 		Depth:     depth,
 	}, Palette: palette})
+}
+
+func runTutorial(ctx context.Context, cmd *cobra.Command, opts dashboard.Options) error {
+	for _, name := range []string{"theme", "watch", "read-only", "env", "depth", "playback"} {
+		if cmd.Flags().Changed(name) {
+			return fmt.Errorf("--tutorial plays on its own made-up organization and cannot be combined with --%s", name)
+		}
+	}
+	api, cfg := dashboard.Tutorial(opts.Config)
+	opts.Config = cfg
+	return dashboard.Run(ctx, api, opts)
 }
 
 func playRecording(ctx context.Context, path string, opts dashboard.Options) error {

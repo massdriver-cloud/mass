@@ -86,14 +86,14 @@ type tutorialStep struct {
 func (m Model) handleTutorialKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	last := len(tutorialSteps) - 1
 	switch msg.String() {
-	case "right", "l", " ", "enter":
+	case "right", " ", "enter":
 		if m.tutorial.step == last {
 			m.tutorial.on, m.blastOn = false, true
 			m.refocusSeq++
 			return m, nil
 		}
 		m.tutorial.step++
-	case "left", "h":
+	case "left":
 		m.tutorial.step = max(m.tutorial.step-1, 0)
 	case "q", "esc", "ctrl+c":
 		return m, tea.Quit
@@ -160,8 +160,6 @@ func (m Model) tutorialLockOn() (string, int, bool) {
 	return env, age, true
 }
 
-// tutorialOverlay lays the step's caption over the map, at the bottom unless
-// what it explains sits there.
 func (m Model) tutorialOverlay(body string) string {
 	canvasW, h := m.canvasSize()
 	w := min(canvasW-2, tutorialBoxWidth)
@@ -274,8 +272,9 @@ var tutorialSteps = []tutorialStep{
 	{
 		title: "Selection", env: demoNetwork,
 		text: "The spinning halo marks the selected environment: its name is highlighted and the side panel " +
-			"describes it. The arrow keys move the selection, and once it rests the map re-centers " +
-			"there. ⏸ in the side panel is a deployment awaiting approval; n picks its instance and y approves it.",
+			"describes it. When you move the selection with the arrow keys, the map " +
+			"re-centers there once it rests. ⏸ in the side panel is a deployment awaiting approval; n picks its " +
+			"instance and y approves it.",
 	},
 	{
 		title: "Sparks", env: demoData,
@@ -321,7 +320,8 @@ var tutorialSteps = []tutorialStep{
 	{
 		title: "Out of view", env: demoLake,
 		text: "🔭 under a name marks an environment past the edge of the view: one in view links to it, but it is " +
-			"more hops from the center than the dashboard reads. Select it and the map re-centers there.",
+			"more hops from the center than the dashboard reads. Move the selection onto it with the arrow keys " +
+			"and the map re-centers there.",
 	},
 	{
 		title: "No access", env: demoVault,
