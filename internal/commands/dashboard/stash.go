@@ -329,7 +329,7 @@ func (g *Graph) StashEvent(c StashChange, annotations []Annotation, st Stash, at
 	}
 	ev.Widget = TickerWidget(c, annotations, st, at)
 	if ev.EnvID == "" && c.Entry != nil {
-		ev.Widget = styleFaint.Render(string(c.Scope.Kind)+" "+c.Scope.ID+" · ") + ev.Widget
+		ev.Widget = ansi.Truncate(styleFaint.Render(string(c.Scope.Kind)+" "+c.Scope.ID+" · ")+ev.Widget, tickerRoom, "…")
 	}
 	ev.Detail = ansi.Strip(ev.Widget)
 	return ev
