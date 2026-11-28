@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -22,6 +23,9 @@ type Options struct {
 	Out *os.File
 	// Palette names the colors; empty is the default.
 	Palette string
+	// KeysFile is the key bindings file; empty reads [DefaultKeysPath] if
+	// it exists.
+	KeysFile string
 }
 
 // Run opens the dashboard when Out is a terminal, and otherwise writes a
@@ -56,6 +60,11 @@ func Run(ctx context.Context, api API, opts Options) error {
 	if !slices.Contains(Renders(), opts.Render) {
 		return fmt.Errorf("no render %q; choose %s", opts.Render, strings.Join(Renders(), ", "))
 	}
+	keys, err := openKeys(opts.KeysFile)
+	if err != nil {
+		return err
+	}
+	opts.Keys = keys
 	if !cli.IsInteractive(opts.Out) {
 		return RunSummary(ctx, api, opts.Out, opts.Now(), Where{Focus: opts.Focus, Depth: opts.Depth})
 	}
@@ -78,6 +87,26 @@ func Run(ctx context.Context, api API, opts Options) error {
 		return m.err
 	}
 	return nil
+}
+
+func openKeys(path string) (Keymap, error) {
+	required := path != ""
+	if !required {
+		if path = DefaultKeysPath(os.Getenv); path == "" {
+			return DefaultKeymap(), nil
+		}
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return Keymap{}, err
+	}
+	root := filepath.VolumeName(abs) + string(filepath.Separator)
+	name := filepath.ToSlash(strings.TrimPrefix(abs, root))
+	keys, err := LoadKeys(os.DirFS(root), name, required)
+	if err != nil {
+		return Keymap{}, fmt.Errorf("key bindings in %s: %w", path, err)
+	}
+	return keys, nil
 }
 
 // TerminalNotifier rings the terminal's bell and asks it for a desktop

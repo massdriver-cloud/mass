@@ -309,7 +309,7 @@ func (d deskState) reselect() deskState {
 	return d
 }
 
-func (d deskState) step(key string) deskState {
+func (d deskState) step(key action) deskState {
 	rows := d.board.Rows()
 	d.idx = step(d.idx, len(rows), key)
 	if len(rows) > 0 {
@@ -397,8 +397,8 @@ func (m Model) envOf(d Deployment) string {
 }
 
 func (m Model) handleDeskKey(key string) (Model, tea.Cmd, bool) {
-	switch key {
-	case "f":
+	switch m.cfg.Keys.action(ctxDesk, key) {
+	case actFollowLogs:
 		if m.logs.open {
 			return m.closeLogs(), nil, true
 		}
@@ -408,19 +408,20 @@ func (m Model) handleDeskKey(key string) (Model, tea.Cmd, bool) {
 		}
 		next, cmd := m.follow(TabDeployments, m.envOf(d), instanceOf(d), d)
 		return next, cmd, true
-	case "c":
+	case actConfig:
 		d, ok := m.desk.selection()
 		if !ok {
 			return m.say("no deployment to peek at"), nil, true
 		}
 		next, cmd := m.openPeek(d.ID, instanceOf(d), m.envOf(d))
 		return next, cmd, true
-	case "y":
+	case actApprove:
 		return m.askDesk(actionApprove), nil, true
-	case "x":
+	case actReject:
 		return m.askDesk(actionReject), nil, true
+	default:
+		return m, nil, false
 	}
-	return m, nil, false
 }
 
 func (m Model) askDesk(kind actionKind) Model {
@@ -453,23 +454,23 @@ func (m Model) openPeek(id, inst, env string) (Model, tea.Cmd) {
 func (m Model) handlePeekKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	p := *m.peek
 	_, room := m.peekSize()
-	switch msg.String() {
-	case "ctrl+c":
+	switch m.cfg.Keys.action(ctxPeek, msg.String()) {
+	case actForceQuit:
 		return m.closeLogs(), tea.Quit
-	case "esc", "c", "q":
+	case actClose:
 		m.peek = nil
 		return m, nil
-	case "down", "j":
+	case actScrollDown:
 		p.scroll++
-	case "up", "k":
+	case actScrollUp:
 		p.scroll--
-	case "pgdown", " ", "f":
+	case actPageDown:
 		p.scroll += room
-	case "pgup", "b":
+	case actPageUp:
 		p.scroll -= room
-	case "home", "g":
+	case actTop:
 		p.scroll = 0
-	case "end", "G":
+	case actBottom:
 		p.scroll = len(m.peekLines())
 	}
 	p.scroll = max(min(p.scroll, len(m.peekLines())-room), 0)
@@ -618,7 +619,7 @@ func (m Model) deploymentsBody(h int) string {
 	if !m.desk.read {
 		msg := styleMuted.Render("reading the deployments in view…")
 		if m.desk.err != nil {
-			msg = styleRed.Render(clip("could not read deployments: "+clean(m.desk.err.Error()), m.width-16)) + styleMuted.Render(" · ") + keyHint("r", "retries")
+			msg = styleRed.Render(clip("could not read deployments: "+clean(m.desk.err.Error()), m.width-16)) + styleMuted.Render(" · ") + keyHint(m.cfg.Keys.label(ctxTabs, actReload), "retries")
 		}
 		return lipgloss.Place(m.width, h, lipgloss.Center, lipgloss.Center, msg)
 	}
@@ -627,7 +628,7 @@ func (m Model) deploymentsBody(h int) string {
 		lines = append(lines, styleMuted.Render("The replay plays on the map; this tab lists live deployments."))
 	}
 	if m.desk.err != nil {
-		lines = append(lines, styleRed.Render(clip("could not read deployments: "+clean(m.desk.err.Error()), m.width-16))+styleMuted.Render(" · ")+keyHint("r", "retries"))
+		lines = append(lines, styleRed.Render(clip("could not read deployments: "+clean(m.desk.err.Error()), m.width-16))+styleMuted.Render(" · ")+keyHint(m.cfg.Keys.label(ctxTabs, actReload), "retries"))
 	}
 	b, w, now := m.desk.board, m.width-2, m.cfg.Now()
 	at, selLine := 0, 0

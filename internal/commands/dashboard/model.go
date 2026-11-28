@@ -94,6 +94,8 @@ type Config struct {
 	Replay time.Duration
 	// Tutorial walks through what the map shows, one caption at a time.
 	Tutorial bool
+	// Keys binds actions to keys; the zero value is [DefaultKeymap].
+	Keys Keymap
 }
 
 type (
@@ -227,6 +229,9 @@ func NewModel(api API, cfg Config) Model {
 	}
 	if cfg.LogPoll == 0 {
 		cfg.LogPoll = defaultLogPoll
+	}
+	if cfg.Keys.keys == nil {
+		cfg.Keys = DefaultKeymap()
 	}
 	m := Model{
 		api: api, cfg: cfg, loading: true, blastOn: true, showApps: true, focus: cfg.Focus,
@@ -677,7 +682,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	if m.confirm != nil {
 		return m.handleConfirmKey(msg)
 	}
-	if len(m.watch.open) > 0 && msg.String() == "esc" && !m.watch.acked && !m.searching && !m.replay.picking {
+	if len(m.watch.open) > 0 && m.cfg.Keys.action(ctxTabs, msg.String()) == actDismiss && !m.watch.acked && !m.searching && !m.replay.picking {
 		m.watch.acked = true
 		return m, nil
 	}
@@ -707,92 +712,93 @@ func (m Model) handleViewKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	if m.searching {
 		return m.handleSearchKey(msg)
 	}
+	key := msg.String()
 	if m.replay.picking {
-		return m.handlePickKey(msg.String())
+		return m.handlePickKey(key)
 	}
-	if next, cmd, ok := m.handleOverlayKey(msg.String()); ok {
+	if next, cmd, ok := m.handleOverlayKey(key); ok {
 		return next, cmd
 	}
-	switch key := msg.String(); key {
-	case "ctrl+c", "q":
+	act := m.cfg.Keys.action(ctxTabs, key)
+	if tab, ok := m.cfg.Keys.tab(act); ok {
+		return m.switchTab(tab)
+	}
+	switch act {
+	case actQuit:
 		return m.closeLogs(), tea.Quit
-	case "1", "2", "3", "4", "5":
-		return m.switchTab(Tab(key[0] - '1'))
-	case "enter":
+	case actSelect:
 		if m.tab == TabConstellation && m.graph != nil && m.selected != m.focus {
 			return m.refocus(refocusMsg{id: m.selected, seq: m.refocusSeq})
 		}
-		m = m.move(key)
-	case "right", "l", "left", "h", "up", "k", "down", "j", "tab", "shift+tab":
-		m = m.move(key)
-	case "r":
+		m = m.move(act)
+	case actRight, actLeft, actUp, actDown, actNext, actPrev:
+		m = m.move(act)
+	case actReload:
 		m.directory = nil
 		return m.reload()
-	case "o":
+	case actOpen:
 		return m, m.openSelection()
-	case "w":
+	case actWriteUp:
 		return m.writeIncident()
-	case "e":
-		if m.tab == TabConstellation {
-			return m, m.exportMap()
-		}
-	case "t":
-		if m.tab == TabConstellation {
-			m = m.toggleReplay()
-		}
-	case " ", "[", "]":
-		if m.replay.on {
-			m = m.handleReplayKey(key)
-		}
-	case "f":
-		if m.tab == TabConstellation && m.graph != nil {
-			return m.toggleLogs()
-		}
-	case "?":
+	case actHelp:
 		m.help = !m.help
-	case "esc":
+	case actDismiss:
 		if m.logs.open {
 			return m.closeLogs(), nil
 		}
 		m.filter, m.help, m.picked = "", false, ""
 	default:
-		m = m.handleTabKey(key)
+		if a := m.cfg.Keys.action(ctxReplay, key); a != "" {
+			if m.replay.on {
+				m = m.handleReplayKey(a)
+			}
+			return m, nil
+		}
+		return m.handleTabKey(key)
 	}
 	return m, nil
 }
 
-func (m Model) handleTabKey(key string) Model {
+func (m Model) handleTabKey(key string) (Model, tea.Cmd) {
 	switch m.tab {
 	case TabConstellation:
 		return m.handleConstellationKey(key)
 	case TabRuntimes:
-		bumps := map[string]Bump{"0": BumpNone, "p": BumpPatch, "m": BumpMinor, "M": BumpMajor}
-		if b, ok := bumps[key]; ok {
+		bumps := map[action]Bump{actBumpNone: BumpNone, actBumpPatch: BumpPatch, actBumpMinor: BumpMinor, actBumpMajor: BumpMajor}
+		if b, ok := bumps[m.cfg.Keys.action(ctxRuntimes, key)]; ok {
 			m.bump = b
 		}
 	case TabAlarms, TabUpgrades, TabDeployments:
 	}
-	return m
+	return m, nil
 }
 
-func (m Model) handleConstellationKey(key string) Model {
-	switch key {
-	case "b", "a", "c", "g", "s":
-		return m.toggleView(key)
-	case "v":
+func (m Model) handleConstellationKey(key string) (Model, tea.Cmd) {
+	switch act := m.cfg.Keys.action(ctxMap, key); act {
+	case actExport:
+		return m, m.exportMap()
+	case actReplay:
+		m = m.toggleReplay()
+	case actFollowLogs:
+		if m.graph != nil {
+			return m.toggleLogs()
+		}
+	case actToggleBlast, actToggleApps, actToggleCost, actToggleProjects, actToggleStack:
+		return m.toggleView(act), nil
+	case actTheme:
 		m.cfg.Theme = NextTheme(m.cfg.Theme)
-	case "p":
+	case actPalette:
 		_ = UsePalette(NextPalette(paletteName))
-	case "/":
+	case actFind:
 		m.searching, m.filter, m.searchFrom = true, "", m.selected
-	case "n", "N":
-		m = m.pickInstance(key)
-	case "y":
+	case actPickNext, actPickPrev:
+		m = m.pickInstance(act)
+	case actApprove:
 		m = m.ask(actionApprove)
-	case "d":
+	case actDeploy:
 		m = m.ask(actionDeploy)
 	}
-	return m
+	return m, nil
 }
 
 func (m Model) searchFailed(msg directoryMsg) Model {
@@ -817,8 +823,12 @@ func (m Model) cancelSearch() Model {
 }
 
 func (m Model) handleSearchKey(msg tea.KeyMsg) (Model, tea.Cmd) {
-	switch msg.String() {
-	case "enter":
+	if msg.Type == tea.KeyRunes || msg.Type == tea.KeySpace {
+		m.filter += string(msg.Runes)
+		return m.selectFirstMatch(), nil
+	}
+	switch m.cfg.Keys.action(ctxSearch, msg.String()) {
+	case actSubmit:
 		if strings.TrimSpace(m.filter) == "" {
 			return m.cancelSearch(), nil
 		}
@@ -831,16 +841,11 @@ func (m Model) handleSearchKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 			return next.searchDirectory(query)
 		}
 		return next.refocus(refocusMsg{id: next.selected, seq: next.refocusSeq})
-	case "esc":
+	case actCancel:
 		return m.cancelSearch(), nil
-	case "backspace":
-		if r := []rune(m.filter); len(r) > 0 {
-			m.filter = string(r[:len(r)-1])
-		}
 	default:
-		if msg.Type == tea.KeyRunes || msg.Type == tea.KeySpace {
-			m.filter += string(msg.Runes)
-			return m.selectFirstMatch(), nil
+		if r := []rune(m.filter); msg.Type == tea.KeyBackspace && len(r) > 0 {
+			m.filter = string(r[:len(r)-1])
 		}
 	}
 	return m, nil
@@ -860,7 +865,7 @@ func (m Model) selectFirstMatch() Model {
 	return m
 }
 
-func (m Model) move(key string) Model {
+func (m Model) move(key action) Model {
 	if m.graph == nil {
 		return m
 	}
@@ -870,21 +875,21 @@ func (m Model) move(key string) Model {
 	case TabRuntimes:
 		m.runtimeIdx = step(m.runtimeIdx, len(m.snap.Runtimes), key)
 	case TabAlarms:
-		if key == "enter" && len(m.graph.Firing) > 0 {
+		if key == actSelect && len(m.graph.Firing) > 0 {
 			return m.showOnMap(m.graph.Firing[m.alarmIdx].EnvID)
 		}
 		m.alarmIdx = step(m.alarmIdx, len(m.graph.Firing), key)
 	case TabUpgrades:
 		ups := m.upgrades()
-		if key == "enter" && len(ups) > 0 {
+		if key == actSelect && len(ups) > 0 {
 			return m.showOnMap(ups[m.upgradeIdx].EnvID)
 		}
 		m.upgradeIdx = step(m.upgradeIdx, len(ups), key)
 	case TabDeployments:
-		if d, ok := m.desk.selection(); ok && key == "enter" && m.envOf(d) != "" {
+		if d, ok := m.desk.selection(); ok && key == actSelect && m.envOf(d) != "" {
 			return m.showOnMap(m.envOf(d))
 		}
-		if key != "enter" {
+		if key != actSelect {
 			m.desk = m.desk.step(key)
 		}
 	}
@@ -896,14 +901,14 @@ func (m Model) showOnMap(envID string) Model {
 	return m
 }
 
-func step(idx, n int, key string) int {
+func step(idx, n int, key action) int {
 	if n == 0 {
 		return 0
 	}
 	switch key {
-	case "down", "j", "tab", "right", "l":
+	case actDown, actNext, actRight:
 		return (idx + 1) % n
-	case "up", "k", "shift+tab", "left", "h":
+	case actUp, actPrev, actLeft:
 		return (idx - 1 + n) % n
 	}
 	return idx
@@ -921,12 +926,11 @@ func (m Model) orderedEnvs() []*EnvNode {
 	return envs
 }
 
-var directions = map[string]Point{
-	"right": {X: 1}, "l": {X: 1}, "left": {X: -1}, "h": {X: -1},
-	"up": {Y: -1}, "k": {Y: -1}, "down": {Y: 1}, "j": {Y: 1},
+var directions = map[action]Point{
+	actRight: {X: 1}, actLeft: {X: -1}, actUp: {Y: -1}, actDown: {Y: 1},
 }
 
-func (m Model) moveSelection(key string) Model {
+func (m Model) moveSelection(key action) Model {
 	envs := m.orderedEnvs()
 	if len(envs) == 0 {
 		return m

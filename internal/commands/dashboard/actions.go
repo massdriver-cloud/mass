@@ -158,7 +158,7 @@ func (m Model) pickedInstance() *InstNode {
 	return nil
 }
 
-func (m Model) pickInstance(key string) Model {
+func (m Model) pickInstance(key action) Model {
 	if m.graph == nil {
 		return m
 	}
@@ -169,11 +169,11 @@ func (m Model) pickInstance(key string) Model {
 	idx := slices.IndexFunc(env.Instances, func(i *InstNode) bool { return i.ID == m.picked })
 	n := len(env.Instances)
 	switch {
-	case idx < 0 && key == "N":
+	case idx < 0 && key == actPickPrev:
 		idx = n - 1
 	case idx < 0:
 		idx = 0
-	case key == "N":
+	case key == actPickPrev:
 		idx = (idx - 1 + n) % n
 	default:
 		idx = (idx + 1) % n
@@ -188,7 +188,7 @@ func (m Model) ask(kind actionKind) Model {
 	}
 	inst := m.pickedInstance()
 	if inst == nil {
-		return m.say("pick an instance with n first")
+		return m.say("pick an instance with " + m.cfg.Keys.label(ctxMap, actPickNext) + " first")
 	}
 	act := pendingAction{kind: kind, instanceID: inst.ID, envID: inst.EnvID, what: "a new deployment of its current configuration"}
 	if kind == actionApprove {
@@ -196,7 +196,7 @@ func (m Model) ask(kind actionKind) Model {
 			return m.say(inst.ID + " has no deployment awaiting approval")
 		}
 		if inst.Deploy.ID == "" {
-			return m.say("the deployment awaiting approval on " + inst.ID + " has no id; press r and try again")
+			return m.say("the deployment awaiting approval on " + inst.ID + " has no id; press " + m.cfg.Keys.label(ctxTabs, actReload) + " and try again")
 		}
 		act.deploymentID = inst.Deploy.ID
 		act.what = "the proposed " + strings.ToLower(inst.Deploy.Action)
@@ -226,12 +226,12 @@ func (m Model) handleConfirmKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	if act.kind == actionReject {
 		return m.handleReasonKey(msg)
 	}
-	key := msg.String()
-	if key == "c" && act.kind == actionApprove {
+	key := m.cfg.Keys.action(ctxConfirm, msg.String())
+	if key == actConfig && act.kind == actionApprove {
 		return m.openPeek(act.deploymentID, act.instanceID, act.envID)
 	}
 	m.confirm = nil
-	if key != "y" && key != "enter" {
+	if key != actConfirm {
 		return m.say(act.verb() + " cancelled"), nil
 	}
 	// The map may have refreshed while the box was open.
@@ -243,21 +243,22 @@ func (m Model) handleConfirmKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 
 func (m Model) handleReasonKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	act := *m.confirm
-	switch msg.String() {
-	case "enter":
+	if msg.Type == tea.KeyRunes || msg.Type == tea.KeySpace {
+		r := []rune(act.reason + clean(string(msg.Runes)))
+		act.reason = string(r[:min(len(r), maxReason)])
+		m.confirm = &act
+		return m, nil
+	}
+	switch m.cfg.Keys.action(ctxReject, msg.String()) {
+	case actSubmit:
 		m.confirm = nil
 		return m, m.send(act)
-	case "esc", "ctrl+c":
+	case actCancel:
 		m.confirm = nil
 		return m.say(act.verb() + " cancelled"), nil
-	case "backspace":
-		if r := []rune(act.reason); len(r) > 0 {
-			act.reason = string(r[:len(r)-1])
-		}
 	default:
-		if msg.Type == tea.KeyRunes || msg.Type == tea.KeySpace {
-			r := []rune(act.reason + clean(string(msg.Runes)))
-			act.reason = string(r[:min(len(r), maxReason)])
+		if r := []rune(act.reason); msg.Type == tea.KeyBackspace && len(r) > 0 {
+			act.reason = string(r[:len(r)-1])
 		}
 	}
 	m.confirm = &act
@@ -327,16 +328,21 @@ func (m Model) confirmBox(h int) string {
 		rows = append(rows, styleMuted.Render("“"+clip(firstLine(strings.TrimSpace(act.message)), 80)+"”"))
 	}
 	rows = append(rows, "", verb+" "+act.what+"?", reach, "")
+	k := m.cfg.Keys
+	goAhead := make([][2]string, 0, len(k.bound(ctxConfirm, actConfirm))+1)
+	for _, key := range k.bound(ctxConfirm, actConfirm) {
+		goAhead = append(goAhead, [2]string{keyLabel(key), act.verb()})
+	}
 	switch act.kind {
 	case actionReject:
 		rows = append(rows,
 			"Reason (optional): "+act.reason+styleTeal.Render("█"), "",
-			keyHint("enter", "reject")+"  "+keyHint("esc", "cancel"))
+			keyHints([2]string{k.label(ctxReject, actSubmit), "reject"}, [2]string{k.label(ctxReject, actCancel), "cancel"}))
 	case actionApprove:
-		rows = append(rows, keyHint("y", act.verb())+"  "+keyHint("enter", act.verb())+"  "+keyHint("c", "peek the config")+"  "+
-			styleMuted.Render("any other key cancels"))
+		goAhead = append(goAhead, [2]string{k.label(ctxConfirm, actConfig), "peek the config"})
+		rows = append(rows, keyHints(goAhead...)+"  "+styleMuted.Render("any other key cancels"))
 	case actionDeploy:
-		rows = append(rows, keyHint("y", act.verb())+"  "+keyHint("enter", act.verb())+"  "+styleMuted.Render("any other key cancels"))
+		rows = append(rows, keyHints(goAhead...)+"  "+styleMuted.Render("any other key cancels"))
 	}
 	return m.helpBox(h, strings.Join(rows, "\n"))
 }

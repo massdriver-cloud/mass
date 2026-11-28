@@ -80,22 +80,22 @@ type tutorialStep struct {
 	env    string
 	blast  bool
 	events []Event
-	marks  func() []string
+	marks  func(Keymap) []string
 }
 
 func (m Model) handleTutorialKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	last := len(tutorialSteps) - 1
-	switch msg.String() {
-	case "right", " ", "enter":
+	switch m.cfg.Keys.action(ctxTutorial, msg.String()) {
+	case actForward:
 		if m.tutorial.step == last {
 			m.tutorial.on, m.blastOn = false, true
 			m.refocusSeq++
 			return m, nil
 		}
 		m.tutorial.step++
-	case "left":
+	case actBackward:
 		m.tutorial.step = max(m.tutorial.step-1, 0)
-	case "q", "esc", "ctrl+c":
+	case actQuit:
 		return m, tea.Quit
 	default:
 		return m, nil
@@ -185,13 +185,13 @@ func (m Model) tutorialCaption(w int) string {
 	inner := w - 4
 	rows := []string{styleTitle.Render(st.title)}
 	if st.text != "" {
-		rows = append(rows, wrap(st.text, inner))
+		rows = append(rows, wrap(m.cfg.Keys.expand(st.text), inner))
 	}
 	if st.marks != nil {
 		if st.text != "" {
 			rows = append(rows, "")
 		}
-		for _, mark := range st.marks() {
+		for _, mark := range st.marks(m.cfg.Keys) {
 			rows = append(rows, lipgloss.NewStyle().MaxWidth(inner).Render(mark))
 		}
 	}
@@ -200,16 +200,15 @@ func (m Model) tutorialCaption(w int) string {
 }
 
 func (m Model) tutorialFooter() string {
-	sep := styleFaint.Render("  ·  ")
 	next := "next"
 	if m.tutorial.step == len(tutorialSteps)-1 {
 		next = "explore"
 	}
-	line := styleKey.Render(fmt.Sprintf("%d/%d", m.tutorial.step+1, len(tutorialSteps))) + sep +
-		styleKey.Render("→") + styleMuted.Render(" "+next) + sep +
-		styleKey.Render("←") + styleMuted.Render(" back") + sep +
-		styleKey.Render("q") + styleMuted.Render(" quit")
-	return lipgloss.NewStyle().MaxWidth(m.width).Render(line)
+	k := m.cfg.Keys
+	return m.keyLine([][2]string{
+		{fmt.Sprintf("%d/%d", m.tutorial.step+1, len(tutorialSteps)), ""}, {k.label(ctxTutorial, actForward), next},
+		{k.label(ctxTutorial, actBackward), "back"}, {k.label(ctxTutorial, actQuit), "quit"},
+	})
 }
 
 const (
@@ -241,7 +240,7 @@ var tutorialSteps = []tutorialStep{
 		title: "Rings", env: demoData,
 		text: "A ring shows the environment's instances by status, each status taking its share of the circle. " +
 			"Data Platform / prod has all four:",
-		marks: func() []string {
+		marks: func(Keymap) []string {
 			return []string{
 				dot(colorGreen) + " provisioned   " + dot(colorRed) + " failed",
 				dot(colorBlue) + " not deployed  " + dot(colorGray) + " decommissioned",
@@ -253,28 +252,28 @@ var tutorialSteps = []tutorialStep{
 		text: "The dots around a ring are its instances, each in its status color. Applications are the larger dots; " +
 			"the side panel marks them ◆ with their runtime. An instance that reports md/v1/health takes its " +
 			"health's color instead, like Storefront / prod's degraded cache, and one with an alarm firing blinks red.",
-		marks: func() []string {
+		marks: func(Keymap) []string {
 			return []string{dot(colorGreen) + " healthy  " + dot(colorOrange) + " degraded  " + dot(colorRed) + " down"}
 		},
 	},
 	{
 		title: "Alarms", env: demoStore,
 		text: "A firing alarm puts a red core in the ring and sends a red pulse out from it. ▲1 at the ring's upper " +
-			"right counts the alarms firing there, and the header counts the instances alarming. The Alarms tab (3) " +
+			"right counts the alarms firing there, and the header counts the instances alarming. The Alarms tab ({tabs.alarms}) " +
 			"lists every one in view.",
 	},
 	{
 		title: "Deploying", env: demoStaging,
 		text: "A comet circling a ring is a deployment running there, and the deploying instance's dot blinks. " +
 			"The header counts deployments in flight, and the side panel names the instance, the action, and how " +
-			"long it has run. f follows its logs.",
+			"long it has run. {map.follow_logs} follows its logs.",
 	},
 	{
 		title: "Selection", env: demoNetwork,
 		text: "The spinning halo marks the selected environment: its name is highlighted and the side panel " +
-			"describes it. When you move the selection with the arrow keys, the map " +
-			"re-centers there once it rests. ⏸ in the side panel is a deployment awaiting approval; n picks its " +
-			"instance and y approves it.",
+			"describes it. When you move the selection with {tabs.left}{tabs.up}{tabs.down}{tabs.right}, the map " +
+			"re-centers there once it rests. ⏸ in the side panel is a deployment awaiting approval; {map.pick_next} picks its " +
+			"instance and {map.approve} approves it.",
 	},
 	{
 		title: "Sparks", env: demoData,
@@ -292,22 +291,22 @@ var tutorialSteps = []tutorialStep{
 		title: "Blast radius", env: demoStore, blast: true,
 		text: "The blast radius is everything downstream that uses the selected environment's resources, directly or " +
 			"through others. With an alarm firing, it starts at the alarmed instance. Halos, lines, and instance dots " +
-			"light up by hops from the source, and the side panel lists them. b turns it off and on.",
-		marks: func() []string {
+			"light up by hops from the source, and the side panel lists them. {map.toggle_blast} turns it off and on.",
+		marks: func(Keymap) []string {
 			return []string{dot(hopColor(0)) + " source  " + dot(hopColor(1)) + " one hop  " + dot(hopColor(2)) + " two or more"}
 		},
 	},
 	{
 		title: "Upgrades", env: demoStore,
 		text: "↑1 at a ring's upper left counts the instances that can move to a newer bundle version their " +
-			"constraint allows. The side panel shows the version each would move to, and the Upgrades tab (4) " +
+			"constraint allows. The side panel shows the version each would move to, and the Upgrades tab ({tabs.upgrades}) " +
 			"lists every one in view.",
 	},
 	{
 		title: "Banners", env: demoStaging,
 		text: "⚑ beside a name flags a banner, set in the environment's md/v1/banner. The selected environment's " +
 			"banner runs across the top of the map, or else the most urgent in view, colored by its level:",
-		marks: func() []string {
+		marks: func(Keymap) []string {
 			return []string{dot(levelColor("info")) + " info  " + dot(levelColor("warning")) + " warning  " + dot(levelColor("error")) + " error"}
 		},
 	},
@@ -320,7 +319,7 @@ var tutorialSteps = []tutorialStep{
 	{
 		title: "Out of view", env: demoLake,
 		text: "🔭 under a name marks an environment past the edge of the view: one in view links to it, but it is " +
-			"more hops from the center than the dashboard reads. Move the selection onto it with the arrow keys " +
+			"more hops from the center than the dashboard reads. Move the selection onto it with {tabs.left}{tabs.up}{tabs.down}{tabs.right} " +
 			"and the map re-centers there.",
 	},
 	{
@@ -332,14 +331,14 @@ var tutorialSteps = []tutorialStep{
 		title: "Flashes", events: demoFlashes,
 		text: "Where something happens, the environment ripples and an emoji rises from it. --flashes words shows " +
 			"the event's name instead, and --flashes off only the ripple.",
-		marks: func() []string {
+		marks: func(Keymap) []string {
 			return []string{"🚀 deploy started  ✅ deploy finished  💥 deploy failed", "🚨 alarm  📌 stash key set"}
 		},
 	},
 	{
 		title: "Ticker", events: demoFlashes,
 		text: "The line under the map follows the audit log, newest first: each event's emoji, how long ago, where, " +
-			"what, and who. Stash changes join it as they arrive. t replays the audit log onto the map, from five " +
+			"what, and who. Stash changes join it as they arrive. {map.replay} replays the audit log onto the map, from five " +
 			"minutes to a day back.",
 	},
 	{
@@ -347,18 +346,21 @@ var tutorialSteps = []tutorialStep{
 		text: "The side panel describes the selected environment: its project, deploys in flight, links, banner, " +
 			"and notes; its instances by status; firing alarms; the environments it uses resources from and feeds; " +
 			"its blast radius; and each instance with its runtime, upgrade, and widgets. It shows on terminals at " +
-			"least 90 columns wide, and ? swaps in the legend.",
+			"least 90 columns wide, and {tabs.help} swaps in the legend.",
 	},
 	{
 		title: "Keys",
-		marks: func() []string {
+		marks: func(k Keymap) []string {
 			return []string{
-				keyHint("1-5", "Constellation, Runtimes, Alarms, Upgrades, Deployments"),
-				keyHint("/", "find an environment anywhere in the organization"),
-				keyHint("f", "follow the selected environment's deploy logs"),
-				keyHint("n", "pick an instance  ") + keyHint("y", "approve its deploy  ") + keyHint("d", "deploy it"),
-				keyHint("t", "replay  ") + keyHint("w", "write up an incident  ") + keyHint("e", "export SVG"),
-				keyHint("v", "theme  ") + keyHint("p", "palette  ") + keyHint("?", "every key"),
+				keyHints([2]string{k.tabsLabel(), "Constellation, Runtimes, Alarms, Upgrades, Deployments"}),
+				keyHints([2]string{k.label(ctxMap, actFind), "find an environment anywhere in the organization"}),
+				keyHints([2]string{k.label(ctxMap, actFollowLogs), "follow the selected environment's deploy logs"}),
+				keyHints([2]string{k.label(ctxMap, actPickNext), "pick an instance"}, [2]string{k.label(ctxMap, actApprove), "approve its deploy"},
+					[2]string{k.label(ctxMap, actDeploy), "deploy it"}),
+				keyHints([2]string{k.label(ctxMap, actReplay), "replay"}, [2]string{k.label(ctxTabs, actWriteUp), "write up an incident"},
+					[2]string{k.label(ctxMap, actExport), "export SVG"}),
+				keyHints([2]string{k.label(ctxMap, actTheme), "theme"}, [2]string{k.label(ctxMap, actPalette), "palette"},
+					[2]string{k.label(ctxTabs, actHelp), "every key"}),
 			}
 		},
 	},

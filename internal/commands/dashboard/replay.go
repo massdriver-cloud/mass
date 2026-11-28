@@ -62,16 +62,16 @@ func (m Model) toggleReplay() Model {
 
 func (m Model) handlePickKey(key string) (Model, tea.Cmd) {
 	idx := slices.Index(ReplayWindows, m.replay.window)
-	switch key {
-	case "left", "h":
+	switch m.cfg.Keys.action(ctxPicker, key) {
+	case actLeft:
 		m.replay.window = ReplayWindows[max(idx-1, 0)]
-	case "right", "l":
+	case actRight:
 		m.replay.window = ReplayWindows[min(idx+1, len(ReplayWindows)-1)]
-	case "enter", " ":
+	case actSelect:
 		return m.startReplay()
-	case "esc", "t":
+	case actCancel:
 		m.replay = replay{window: m.replay.window}
-	case "ctrl+c", "q":
+	case actQuit:
 		return m, tea.Quit
 	}
 	return m, nil
@@ -129,16 +129,16 @@ func windowWords(d time.Duration) string {
 	return fmt.Sprintf("%d hours", int(d.Hours()))
 }
 
-func (m Model) handleReplayKey(key string) Model {
+func (m Model) handleReplayKey(key action) Model {
 	switch key {
-	case " ":
+	case actPause:
 		if m.replay.pos >= len(m.replay.log.Events) {
 			m.replay.pos = 0
 		}
 		m.replay.paused = !m.replay.paused
-	case "]":
+	case actFaster:
 		m.replay.speed = min(m.replay.speed*2, replayMaxSpeed)
-	case "[":
+	case actSlower:
 		m.replay.speed = max(m.replay.speed/2, 1)
 	}
 	return m

@@ -337,18 +337,18 @@ func (l logView) add(batches []LogBatch) logView {
 func (m Model) scrollLogs(key string) (Model, bool) {
 	page := max(m.bodyHeight()-6, 4)
 	back := m.logs.back
-	switch key {
-	case "pgup", "ctrl+u":
+	switch m.cfg.Keys.action(ctxLogs, key) {
+	case actLogsPageUp:
 		back += page
-	case "pgdown", "ctrl+d":
+	case actLogsPageDown:
 		back -= page
-	case "shift+up":
+	case actLogsUp:
 		back++
-	case "shift+down":
+	case actLogsDown:
 		back--
-	case "home":
+	case actLogsTop:
 		back = len(m.logs.lines)
-	case "end", "G":
+	case actLogsBottom:
 		back = 0
 	default:
 		return m, false

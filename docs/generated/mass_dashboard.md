@@ -46,6 +46,64 @@ With `--watch`, an alarm that starts firing takes the view to its environment, l
 
 When the output is not a terminal, `mass dashboard` prints the same data as tables.
 
+## Keys
+
+The keys above are the defaults. To change them, list actions and their keys under `keys` in `~/.config/massdriver/dashboard.yaml` (`$XDG_CONFIG_HOME/massdriver/dashboard.yaml` when `XDG_CONFIG_HOME` is set), or in the file you name with `--keys`:
+
+```yaml
+keys:
+  approve: [y]
+  follow_logs: [f, L]
+  quit: [q, ctrl+c]
+```
+
+An action's keys replace its defaults everywhere it works; an empty list turns it off. Keys are named as `space`, `enter`, `esc`, `tab`, `shift+tab`, `backspace`, `up`, `down`, `left`, `right`, `shift+up`, `pgup`, `pgdown`, `home`, `end`, `f1` through `f20`, `ctrl+` or `alt+` and a key, or a single character; quote punctuation YAML reads as its own, such as `"?"`, `"["`, and `"]"`. The dashboard will not start if the file names an action or key it does not know, if it is not valid YAML, or if one key would do two things in the same place. The search box, the rejection reason, and the write-up editor take any character you type, so their actions cannot be bound to one.
+
+| Action | Where | Default keys |
+|---|---|---|
+| `quit` | any tab; replay picker; tutorial | `q` `ctrl+c`; `ctrl+c` `q`; `q` `esc` `ctrl+c` |
+| `constellation`, `runtimes`, `alarms`, `upgrades`, `deployments` | any tab | `1`, `2`, `3`, `4`, `5` |
+| `up`, `down` | any tab | `up` `k`, `down` `j` |
+| `left`, `right` | any tab; replay picker | `left` `h`, `right` `l` |
+| `next`, `prev` | any tab | `tab`, `shift+tab` |
+| `select` | any tab; replay picker | `enter`; `enter` `space` |
+| `reload` | any tab | `r` |
+| `open` | any tab | `o` |
+| `write_up` | any tab | `w` |
+| `help` | any tab | `?` |
+| `dismiss` | any tab | `esc` |
+| `find` | map | `/` |
+| `follow_logs` | map; Deployments | `f` |
+| `pick_next`, `pick_prev` | map | `n`, `N` |
+| `approve` | map; Deployments | `y` |
+| `deploy` | map | `d` |
+| `replay` | map | `t` |
+| `theme` | map | `v` |
+| `palette` | map | `p` |
+| `export` | map | `e` |
+| `toggle_blast`, `toggle_apps`, `toggle_cost`, `toggle_projects`, `toggle_stack` | map | `b`, `a`, `c`, `g`, `s` |
+| `pause`, `slower`, `faster` | replay | `space`, `[`, `]` |
+| `bump_none`, `bump_patch`, `bump_minor`, `bump_major` | Runtimes | `0`, `p`, `m`, `M` |
+| `config` | Deployments; approval | `c` |
+| `reject` | Deployments | `x` |
+| `logs_page_up`, `logs_page_down` | logs | `pgup` `ctrl+u`, `pgdown` `ctrl+d` |
+| `logs_up`, `logs_down` | logs | `shift+up`, `shift+down` |
+| `logs_top`, `logs_bottom` | logs | `home`, `end` `G` |
+| `confirm` | approval and deploy | `y` `enter` |
+| `submit` | rejection reason; search | `enter` |
+| `cancel` | replay picker; rejection reason; search | `esc` `t`; `esc` `ctrl+c`; `esc` |
+| `scroll_up`, `scroll_down` | configuration; write-up | `up` `k`, `down` `j` |
+| `page_up`, `page_down` | configuration; write-up | `pgup` `b`, `pgdown` `space` `f` |
+| `half_page_up`, `half_page_down` | write-up | `u` `ctrl+u`, `d` `ctrl+d` |
+| `top`, `bottom` | configuration; write-up | `home` `g`, `end` `G` |
+| `close` | configuration; write-up | `esc` `c` `q`; `q` `esc` |
+| `edit` | write-up | `e` |
+| `save` | write-up and its editor | `ctrl+s` |
+| `preview` | write-up editor | `esc` |
+| `discard` | unsaved write-up | `y` |
+| `force_quit` | configuration; write-up and its editor | `ctrl+c` |
+| `forward`, `backward` | tutorial | `right` `space` `enter`, `left` |
+
 ## Examples
 
 ```shell
@@ -57,6 +115,7 @@ mass dashboard --read-only
 mass dashboard --playback incident-ecomm-prod-database-cpu-high-20261126-1402.json
 mass dashboard --theme radar --palette rain
 mass dashboard --tutorial
+mass dashboard --keys ~/dotfiles/dashboard-keys.yaml
 mass dashboard --profile production | less
 ```
 
@@ -73,6 +132,7 @@ mass dashboard [flags]
       --events duration    How often to read new activity from the audit log; 0 turns the live ticker off (default 5s)
       --flashes string     What rises over an environment where something happens: emoji, words, off (default "emoji")
   -h, --help               help for dashboard
+      --keys string        Key bindings file; the default is $XDG_CONFIG_HOME/massdriver/dashboard.yaml, or ~/.config/massdriver/dashboard.yaml without XDG_CONFIG_HOME, when it exists
       --palette string     Colors and backdrop: night, blueprint, rain (default "night")
       --playback string    Replay an incident recording written with w, offline
       --read-only          Turn off approving, rejecting, and deploying

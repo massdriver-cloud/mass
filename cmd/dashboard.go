@@ -34,6 +34,7 @@ func NewCmdDashboard() *cobra.Command {
 	cmd.Flags().Bool("watch", false, "Jump to any alarm that starts firing in view while the dashboard is open, and send a desktop notification")
 	cmd.Flags().Bool("read-only", false, "Turn off approving, rejecting, and deploying")
 	cmd.Flags().String("playback", "", "Replay an incident recording written with w, offline")
+	cmd.Flags().String("keys", "", "Key bindings file; the default is $XDG_CONFIG_HOME/massdriver/dashboard.yaml, or ~/.config/massdriver/dashboard.yaml without XDG_CONFIG_HOME, when it exists")
 	cmd.Flags().Bool("tutorial", false, "Walk through what the map shows, offline, on a made-up organization of its own; cannot be combined with --theme, --watch, --read-only, --env, --depth, or --playback")
 	return cmd
 }
@@ -55,22 +56,6 @@ func runDashboard(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	stash, err := cmd.Flags().GetDuration("stash")
-	if err != nil {
-		return err
-	}
-	theme, err := cmd.Flags().GetString("theme")
-	if err != nil {
-		return err
-	}
-	flashes, err := cmd.Flags().GetString("flashes")
-	if err != nil {
-		return err
-	}
-	render, err := cmd.Flags().GetString("render")
-	if err != nil {
-		return err
-	}
-	palette, err := cmd.Flags().GetString("palette")
 	if err != nil {
 		return err
 	}
@@ -98,31 +83,51 @@ func runDashboard(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	look, err := dashboardLook(cmd)
+	if err != nil {
+		return err
+	}
 	ctx := context.Background()
 	if tutorial {
-		return runTutorial(ctx, cmd, dashboard.Options{Config: dashboard.Config{Render: render, Flashes: flashes}, Palette: palette})
+		opts := look
+		opts.Theme = ""
+		return runTutorial(ctx, cmd, opts)
 	}
 	if playback != "" {
-		return playRecording(ctx, playback, dashboard.Options{Config: dashboard.Config{Theme: theme, Render: render, ReadOnly: true}, Palette: palette})
+		opts := look
+		opts.Flashes, opts.ReadOnly = "", true
+		return playRecording(ctx, playback, opts)
 	}
 	mdClient, err := newMassdriverClient(cmd)
 	if err != nil {
 		return fmt.Errorf("error initializing massdriver client: %w", err)
 	}
-	return dashboard.Run(ctx, dashboard.NewAPI(mdClient), dashboard.Options{Config: dashboard.Config{
-		Org:       mdClient.Config().OrganizationID,
-		Refresh:   refresh,
-		EventPoll: events,
-		StashPoll: stash,
-		Watch:     watch,
-		ReadOnly:  readOnly,
-		Links:     dashboard.NewLinks(mdClient.URLs.Helper(ctx)),
-		Theme:     theme,
-		Render:    render,
-		Flashes:   flashes,
-		Focus:     focus,
-		Depth:     depth,
-	}, Palette: palette})
+	opts := look
+	opts.Org = mdClient.Config().OrganizationID
+	opts.Refresh, opts.EventPoll, opts.StashPoll = refresh, events, stash
+	opts.Watch, opts.ReadOnly = watch, readOnly
+	opts.Links = dashboard.NewLinks(mdClient.URLs.Helper(ctx))
+	opts.Focus, opts.Depth = focus, depth
+	return dashboard.Run(ctx, dashboard.NewAPI(mdClient), opts)
+}
+
+func dashboardLook(cmd *cobra.Command) (dashboard.Options, error) {
+	var opts dashboard.Options
+	var err error
+	if opts.Theme, err = cmd.Flags().GetString("theme"); err != nil {
+		return opts, err
+	}
+	if opts.Flashes, err = cmd.Flags().GetString("flashes"); err != nil {
+		return opts, err
+	}
+	if opts.Render, err = cmd.Flags().GetString("render"); err != nil {
+		return opts, err
+	}
+	if opts.Palette, err = cmd.Flags().GetString("palette"); err != nil {
+		return opts, err
+	}
+	opts.KeysFile, err = cmd.Flags().GetString("keys")
+	return opts, err
 }
 
 func runTutorial(ctx context.Context, cmd *cobra.Command, opts dashboard.Options) error {

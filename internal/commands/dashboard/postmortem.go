@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/bubbles/cursor"
+	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
@@ -49,6 +50,7 @@ func (m Model) openPostmortem(name, md string, rec []byte) Model {
 		md = draft
 	}
 	m.post = &postmortem{name: name, generated: generated, md: md, saved: md, rec: rec, editor: editor}
+	m.post.page.KeyMap = m.pageKeys()
 	return m.fitPostmortem()
 }
 
@@ -73,19 +75,20 @@ func (m Model) fitPostmortem() Model {
 
 func (m Model) handlePostmortemKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	p := *m.post
-	switch key := msg.String(); {
-	case key == "ctrl+c":
+	act := m.cfg.Keys.action(p.mode.context(), msg.String())
+	switch {
+	case act == actForceQuit:
 		return m.closeLogs(), tea.Quit
-	case key == "ctrl+s":
+	case act == actSave:
 		return m.savePostmortem()
 	case p.mode == postDiscard:
-		if key == "y" {
+		if act == actDiscard {
 			m.post = nil
 			return m, nil
 		}
 		p.mode = postRead
 	case p.mode == postEdit:
-		if key == "esc" {
+		if act == actPreview {
 			p.md, p.mode = p.editor.Value(), postRead
 			p.editor.Blur()
 			p.page.SetContent(renderMarkdown(p.md, p.w))
@@ -96,28 +99,47 @@ func (m Model) handlePostmortemKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		m.post = &p
 		return m, cmd
 	default:
-		return m.handlePostmortemReadKey(p, msg)
+		return m.handlePostmortemReadKey(p, act, msg)
 	}
 	m.post = &p
 	return m, nil
 }
 
-func (m Model) handlePostmortemReadKey(p postmortem, msg tea.KeyMsg) (Model, tea.Cmd) {
-	switch msg.String() {
-	case "q", "esc":
+func (mode postmortemMode) context() keyContext {
+	switch mode {
+	case postEdit:
+		return ctxEditor
+	case postDiscard:
+		return ctxDiscard
+	case postRead:
+	}
+	return ctxWriteUp
+}
+
+func (m Model) pageKeys() viewport.KeyMap {
+	bind := func(a action) key.Binding { return key.NewBinding(key.WithKeys(m.cfg.Keys.bound(ctxWriteUp, a)...)) }
+	return viewport.KeyMap{
+		Up: bind(actScrollUp), Down: bind(actScrollDown), PageUp: bind(actPageUp), PageDown: bind(actPageDown),
+		HalfPageUp: bind(actHalfPageUp), HalfPageDown: bind(actHalfPageDown),
+	}
+}
+
+func (m Model) handlePostmortemReadKey(p postmortem, act action, msg tea.KeyMsg) (Model, tea.Cmd) {
+	switch act {
+	case actClose:
 		if p.md == p.saved {
 			m.post = nil
 			return m, nil
 		}
 		p.mode = postDiscard
-	case "e":
+	case actEdit:
 		p.mode = postEdit
 		p.editor.SetValue(p.md)
 		p.editor.Focus()
 		p.editor, _ = p.editor.Update(tea.KeyMsg{Type: tea.KeyCtrlHome})
-	case "g", "home":
+	case actTop:
 		p.page.GotoTop()
-	case "G", "end":
+	case actBottom:
 		p.page.GotoBottom()
 	default:
 		p.page, _ = p.page.Update(msg)
@@ -195,15 +217,23 @@ func (m Model) postmortemBody() string {
 	return title + "\n" + p.page.View()
 }
 
-func (p *postmortem) keys() [][2]string {
+func (p *postmortem) keys(k Keymap) [][2]string {
 	switch p.mode {
 	case postEdit:
-		return [][2]string{{"ctrl+s", "save"}, {"esc", "preview"}}
+		return [][2]string{{k.label(ctxEditor, actSave), "save"}, {k.label(ctxEditor, actPreview), "preview"}}
 	case postDiscard:
-		return [][2]string{{"y", "discard"}, {"n", "keep changes"}}
+		keep := "n"
+		if k.action(ctxDiscard, keep) != "" {
+			keep = "esc"
+		}
+		return [][2]string{{k.label(ctxDiscard, actDiscard), "discard"}, {keep, "keep changes"}}
 	case postRead:
 	}
-	return [][2]string{{"↑↓ pgup pgdn", "scroll"}, {"g G", "top/bottom"}, {"e", "edit"}, {"ctrl+s", "save"}, {"q", "close"}}
+	scroll := strings.TrimSpace(k.labels(ctxWriteUp, actScrollUp, actScrollDown) + " " + k.labels(ctxWriteUp, actPageUp, actPageDown))
+	return [][2]string{
+		{scroll, "scroll"}, {k.labels(ctxWriteUp, actTop, actBottom), "top/bottom"},
+		{k.label(ctxWriteUp, actEdit), "edit"}, {k.label(ctxWriteUp, actSave), "save"}, {k.label(ctxWriteUp, actClose), "close"},
+	}
 }
 
 func renderMarkdown(md string, w int) string {

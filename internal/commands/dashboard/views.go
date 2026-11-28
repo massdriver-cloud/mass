@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -50,7 +51,7 @@ func (m Model) body(h int) string {
 		return m.confirmBox(h)
 	}
 	if m.help && m.tab != TabConstellation {
-		return m.helpBox(h, strings.Join(tabHelp(m.tab), "\n"))
+		return m.helpBox(h, strings.Join(tabHelp(m.cfg.Keys, m.tab), "\n"))
 	}
 	switch m.tab {
 	case TabRuntimes:
@@ -78,7 +79,7 @@ func (m Model) constellationBody(h int) string {
 	scene.Target, scene.TargetAge = m.lockOn()
 	scene.Now = m.cfg.Now()
 	if panelW == 0 && m.help {
-		return m.helpBox(h, Legend(m.cfg.Watch, m.snap.AnnotationsErr))
+		return m.helpBox(h, Legend(m.cfg.Keys, m.cfg.Watch, m.snap.AnnotationsErr))
 	}
 	if panelW == 0 && m.logs.open {
 		return m.logsPanel(m.width, h)
@@ -90,7 +91,7 @@ func (m Model) constellationBody(h int) string {
 	var panel string
 	switch {
 	case m.help:
-		panel = Legend(m.cfg.Watch, m.snap.AnnotationsErr)
+		panel = Legend(m.cfg.Keys, m.cfg.Watch, m.snap.AnnotationsErr)
 	case m.logs.open:
 		panel = m.logsPanel(panelW, h)
 	default:
@@ -281,7 +282,7 @@ func (m Model) alarmStat() string {
 }
 
 // tabHelp explains the Runtimes, Alarms, and Upgrades tabs for the ? key.
-func tabHelp(tab Tab) []string {
+func tabHelp(k Keymap, tab Tab) []string {
 	switch tab {
 	case TabRuntimes:
 		return []string{
@@ -294,7 +295,7 @@ func tabHelp(tab Tab) []string {
 			note(colorOrange, "━", "a minor behind"),
 			note(colorRed, "━", "a major behind"),
 			"",
-			"p, m, and M show what a patch, minor, or major release would leave behind; 0 goes back.",
+			k.expand("{runtimes.bump_patch}, {runtimes.bump_minor}, and {runtimes.bump_major} show what a patch, minor, or major release would leave behind; {runtimes.bump_none} goes back."),
 		}
 	case TabAlarms:
 		return []string{
@@ -303,8 +304,8 @@ func tabHelp(tab Tab) []string {
 			"and its environment.",
 			note(colorOrange, "✸", "how many environments and instances depend on that instance downstream"),
 			"",
-			"enter shows it on the map with its blast radius; o opens the instance in the web app.",
-			"w opens its incident write-up to read, edit, and save, with a recording to replay with --playback.",
+			k.expand("{tabs.select} shows it on the map with its blast radius; {tabs.open} opens the instance in the web app."),
+			k.expand("{tabs.write_up} opens its incident write-up to read, edit, and save, with a recording to replay with --playback."),
 		}
 	case TabUpgrades:
 		return []string{
@@ -312,7 +313,7 @@ func tabHelp(tab Tab) []string {
 			"Each row is an instance in view whose version constraint allows a newer bundle:",
 			"the version it runs → the version its next deploy would use.",
 			"",
-			"enter shows it on the map; o opens the instance in the web app.",
+			k.expand("{tabs.select} shows it on the map; {tabs.open} opens the instance in the web app."),
 		}
 	case TabDeployments:
 		return []string{
@@ -320,10 +321,10 @@ func tabHelp(tab Tab) []string {
 			"The deployments of the instances in view: those awaiting approval, who proposed them and",
 			"why; those in flight and for how long; then the most recent to finish.",
 			"",
-			"enter shows its environment on the map; o opens its instance in the web app.",
-			"f follows its logs. c shows its message, its bundle version, and what it changes in the",
+			k.expand("{tabs.select} shows its environment on the map; {tabs.open} opens its instance in the web app."),
+			k.expand("{deployments.follow_logs} follows its logs. {deployments.config} shows its message, its bundle version, and what it changes in the"),
 			"params since the instance's last completed provision, with secrets masked.",
-			"y approves a proposed deployment; x rejects it, with an optional reason kept in its",
+			k.expand("{deployments.approve} approves a proposed deployment; {deployments.reject} rejects it, with an optional reason kept in its"),
 			"stash as review/rejection.",
 		}
 	case TabConstellation:
@@ -345,12 +346,13 @@ func (m Model) footer() string {
 	if m.tutorial.on && m.post == nil {
 		return m.tutorialFooter()
 	}
+	k := m.cfg.Keys
 	if m.searching {
-		return styleKey.Render("/") + " " + m.filter + styleTeal.Render("█") + styleFaint.Render("  enter select · esc clear")
+		return styleKey.Render(k.label(ctxMap, actFind)) + " " + m.filter + styleTeal.Render("█") +
+			styleFaint.Render(k.expand("  {search.submit} select · {search.cancel} clear"))
 	}
 	if m.peek != nil {
-		return lipgloss.NewStyle().MaxWidth(m.width).Render(styleKey.Render("↑↓") + styleMuted.Render(" scroll") +
-			styleFaint.Render("  ·  ") + styleKey.Render("esc") + styleMuted.Render(" close"))
+		return m.keyLine([][2]string{{k.labels(ctxPeek, actScrollUp, actScrollDown), "scroll"}, {k.label(ctxPeek, actClose), "close"}})
 	}
 	if m.confirm != nil {
 		return lipgloss.NewStyle().MaxWidth(m.width).Render(m.confirmFooter())
@@ -359,37 +361,50 @@ func (m Model) footer() string {
 		return lipgloss.NewStyle().MaxWidth(m.width).Render(styleTeal.Render(m.toast))
 	}
 	if m.replay.picking {
-		return lipgloss.NewStyle().MaxWidth(m.width).Render(styleKey.Render("←→") + styleMuted.Render(" how far back") +
-			styleFaint.Render("  ·  ") + styleKey.Render("enter") + styleMuted.Render(" play") +
-			styleFaint.Render("  ·  ") + styleKey.Render("esc") + styleMuted.Render(" cancel"))
+		return m.keyLine([][2]string{
+			{k.labels(ctxPicker, actLeft, actRight), "how far back"}, {k.label(ctxPicker, actSelect), "play"}, {k.label(ctxPicker, actCancel), "cancel"},
+		})
 	}
-	keys := m.footerKeys()
-	parts := make([]string, 0, len(keys))
-	for _, k := range keys {
-		parts = append(parts, styleKey.Render(k[0])+" "+styleMuted.Render(k[1]))
-	}
-	line := strings.Join(parts, styleFaint.Render("  ·  "))
+	line := keyParts(m.footerKeys())
 	if m.err != nil && m.graph != nil {
 		line = styleRed.Render("refresh failed: "+clip(m.err.Error(), 60)) + "  " + line
 	}
 	return lipgloss.NewStyle().MaxWidth(m.width).Render(line)
 }
 
+func (m Model) keyLine(keys [][2]string) string {
+	return lipgloss.NewStyle().MaxWidth(m.width).Render(keyParts(keys))
+}
+
+// keyParts drops any action with nothing bound to it.
+func keyParts(keys [][2]string) string {
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		if k[0] != "" {
+			parts = append(parts, styleKey.Render(k[0])+" "+styleMuted.Render(k[1]))
+		}
+	}
+	return strings.Join(parts, styleFaint.Render("  ·  "))
+}
+
 func (m Model) confirmFooter() string {
+	k := m.cfg.Keys
 	sep := styleFaint.Render("  ·  ")
 	switch m.confirm.kind {
 	case actionReject:
-		return styleMuted.Render("type a reason") + sep + styleKey.Render("enter") + styleMuted.Render(" reject") +
-			sep + styleKey.Render("esc") + styleMuted.Render(" cancel")
+		return styleMuted.Render("type a reason") + sep + keyParts([][2]string{{k.label(ctxReject, actSubmit), "reject"}, {k.label(ctxReject, actCancel), "cancel"}})
 	case actionApprove:
-		return styleKey.Render("y/enter") + styleMuted.Render(" approve") + sep + styleKey.Render("c") + styleMuted.Render(" config") +
+		return keyParts([][2]string{{k.all(ctxConfirm, actConfirm, "/"), "approve"}, {k.label(ctxConfirm, actConfig), "config"}}) +
 			sep + styleMuted.Render("any other key cancels")
 	case actionDeploy:
 	}
-	return styleKey.Render("y/enter") + styleMuted.Render(" "+m.confirm.verb()) + sep + styleMuted.Render("any other key cancels")
+	return keyParts([][2]string{{k.all(ctxConfirm, actConfirm, "/"), m.confirm.verb()}}) + sep + styleMuted.Render("any other key cancels")
 }
 
-func toggle(name string, on bool) string {
+func toggle(key, name string, on bool) string {
+	if key != "" {
+		name = key + " " + name
+	}
 	if on {
 		return name + " ●"
 	}
@@ -397,7 +412,7 @@ func toggle(name string, on bool) string {
 }
 
 // Legend explains the marks and motion on the constellation.
-func Legend(watch bool, notesErr error) string {
+func Legend(k Keymap, watch bool, notesErr error) string {
 	highlight := lipgloss.NewStyle().Foreground(colorHighlight)
 	rows := []string{
 		styleHeading.Render("WHAT MOVES"),
@@ -429,13 +444,23 @@ func Legend(watch bool, notesErr error) string {
 		styleNote.Render("✎")+" note",
 		"",
 		styleHeading.Render("KEYS"),
-		keyHint("v", "theme")+"  "+keyHint("p", "palette")+"  "+keyHint("/", "find")+"  "+keyHint("t", "replay")+"  "+keyHint("b", "blast radius"),
-		keyHint("a", "apps")+"  "+keyHint("c", "cost")+"  "+keyHint("g", "projects")+"  "+keyHint("s", "producers on top"),
-		keyHint("f", "follow the latest deploy's logs"),
-		keyHint("n N", "pick an instance")+"  "+keyHint("y", "approve it")+"  "+keyHint("d", "deploy it"),
-		keyHint("5", "deployments to approve, reject, or follow"),
-		keyHint("w", "write up the incident"),
-		keyHint("e", "export SVG"),
+		keyHints(
+			[2]string{k.label(ctxMap, actTheme), "theme"}, [2]string{k.label(ctxMap, actPalette), "palette"},
+			[2]string{k.label(ctxMap, actFind), "find"}, [2]string{k.label(ctxMap, actReplay), "replay"},
+			[2]string{k.label(ctxMap, actToggleBlast), "blast radius"},
+		),
+		keyHints(
+			[2]string{k.label(ctxMap, actToggleApps), "apps"}, [2]string{k.label(ctxMap, actToggleCost), "cost"},
+			[2]string{k.label(ctxMap, actToggleProjects), "projects"}, [2]string{k.label(ctxMap, actToggleStack), "producers on top"},
+		),
+		keyHints([2]string{k.label(ctxMap, actFollowLogs), "follow the latest deploy's logs"}),
+		keyHints(
+			[2]string{k.labels(ctxMap, actPickNext, actPickPrev), "pick an instance"},
+			[2]string{k.label(ctxMap, actApprove), "approve it"}, [2]string{k.label(ctxMap, actDeploy), "deploy it"},
+		),
+		keyHints([2]string{k.label(ctxTabs, actDeployments), "deployments to approve, reject, or follow"}),
+		keyHints([2]string{k.label(ctxTabs, actWriteUp), "write up the incident"}),
+		keyHints([2]string{k.label(ctxMap, actExport), "export SVG"}),
 	)
 	if notesErr != nil {
 		why := "Notes and pinned widgets could not be read: " + clean(notesErr.Error())
@@ -451,55 +476,81 @@ func keyHint(key, what string) string {
 	return styleKey.Render(key) + " " + what
 }
 
+// keyHints leaves out any action with nothing bound to it.
+func keyHints(hints ...[2]string) string {
+	parts := make([]string, 0, len(hints))
+	for _, h := range hints {
+		if h[0] != "" {
+			parts = append(parts, keyHint(h[0], h[1]))
+		}
+	}
+	return strings.Join(parts, "  ")
+}
+
 // footerKeys lists the keys that do something where the user is now, most
 // useful first, so the line stays short enough to read.
 func (m Model) footerKeys() [][2]string {
+	k := m.cfg.Keys
 	if m.post != nil {
-		return m.post.keys()
+		return m.post.keys(k)
 	}
+	help, quit := [2]string{k.label(ctxTabs, actHelp), "help"}, [2]string{k.label(ctxTabs, actQuit), "quit"}
+	move := [2]string{k.labels(ctxTabs, actUp, actDown), "move"}
 	if m.logs.open && m.logsInView() {
-		return [][2]string{{"pgup pgdn", "scroll"}, {"end", "follow"}, {"f", "close logs"}, {"?", "help"}, {"q", "quit"}}
+		follow := ctxMap
+		if m.tab == TabDeployments {
+			follow = ctxDesk
+		}
+		return [][2]string{
+			{k.labels(ctxLogs, actLogsPageUp, actLogsPageDown), "scroll"}, {k.label(ctxLogs, actLogsBottom), "follow"},
+			{k.label(follow, actFollowLogs), "close logs"}, help, quit,
+		}
 	}
 	var keys [][2]string
 	if m.replay.on {
-		keys = append(keys, [][2]string{{"t", "stop replay"}, {"space", "pause"}, {"[ ]", "speed"}}...)
+		keys = append(keys, [][2]string{
+			{k.label(ctxMap, actReplay), "stop replay"}, {k.label(ctxReplay, actPause), "pause"}, {k.labels(ctxReplay, actSlower, actFaster), "speed"},
+		}...)
 	}
 	switch m.tab {
 	case TabConstellation:
 		keys = append(keys, m.mapKeys()...)
 	case TabRuntimes:
-		keys = append(keys, [][2]string{{"↑↓", "move"}, {"0/p/m/M", "what if"}}...)
+		bumps := []string{k.label(ctxRuntimes, actBumpNone), k.label(ctxRuntimes, actBumpPatch), k.label(ctxRuntimes, actBumpMinor), k.label(ctxRuntimes, actBumpMajor)}
+		keys = append(keys, [][2]string{move, {strings.Join(slices.DeleteFunc(bumps, func(b string) bool { return b == "" }), "/"), "what if"}}...)
 	case TabAlarms:
-		keys = append(keys, [][2]string{{"↑↓", "move"}, {"enter", "show on map"}, {"w", "write up"}}...)
+		keys = append(keys, [][2]string{move, {k.label(ctxTabs, actSelect), "show on map"}, {k.label(ctxTabs, actWriteUp), "write up"}}...)
 	case TabUpgrades:
-		keys = append(keys, [][2]string{{"↑↓", "move"}, {"enter", "show on map"}}...)
+		keys = append(keys, [][2]string{move, {k.label(ctxTabs, actSelect), "show on map"}}...)
 	case TabDeployments:
 		keys = append(keys, m.deskKeys()...)
 	}
 	if m.cfg.Links != nil {
-		keys = append(keys, [2]string{"o", "open"})
+		keys = append(keys, [2]string{k.label(ctxTabs, actOpen), "open"})
 	}
-	return append(keys, [][2]string{{"1-5", "tabs"}, {"?", "help"}, {"q", "quit"}}...)
+	return append(keys, [][2]string{{k.tabsLabel(), "tabs"}, help, quit}...)
 }
 
 // toggleView flips one of the map's toggles and says where they all stand,
 // since the footer has no room to show them.
-func (m Model) toggleView(key string) Model {
+func (m Model) toggleView(key action) Model {
 	switch key {
-	case "b":
+	case actToggleBlast:
 		m.blastOn = !m.blastOn
-	case "a":
+	case actToggleApps:
 		m.showApps = !m.showApps
-	case "c":
+	case actToggleCost:
 		m.showCost = !m.showCost
-	case "g":
+	case actToggleProjects:
 		m.grouped = !m.grouped
-	case "s":
+	case actToggleStack:
 		m.stacked = !m.stacked
 	}
+	k := m.cfg.Keys
 	m.toast = strings.Join([]string{
-		toggle("blast", m.blastOn), toggle("apps", m.showApps), toggle("cost", m.showCost),
-		toggle("projects", m.grouped), toggle("producers on top", m.stacked),
+		toggle(k.label(ctxMap, actToggleBlast), "blast", m.blastOn), toggle(k.label(ctxMap, actToggleApps), "apps", m.showApps),
+		toggle(k.label(ctxMap, actToggleCost), "cost", m.showCost), toggle(k.label(ctxMap, actToggleProjects), "projects", m.grouped),
+		toggle(k.label(ctxMap, actToggleStack), "producers on top", m.stacked),
 	}, "  ·  ")
 	m.toastAt = m.frame
 	return m
@@ -509,41 +560,48 @@ func (m Model) mapKeys() [][2]string {
 	if m.graph == nil {
 		return nil
 	}
-	keys := [][2]string{{"←↑↓→", "move"}, {"/", "find"}}
+	k := m.cfg.Keys
+	keys := [][2]string{{k.labels(ctxTabs, actLeft, actUp, actDown, actRight), "move"}, {k.label(ctxMap, actFind), "find"}}
+	logs := [2]string{k.label(ctxMap, actFollowLogs), "logs"}
+	deploying := false
+	if env := m.graph.Env(m.selected); env != nil {
+		deploying = len(env.Deploying()) > 0
+	}
 	if inst := m.pickedInstance(); inst != nil {
-		keys = append(keys, [2]string{"n N", "pick"})
+		keys = append(keys, [2]string{k.labels(ctxMap, actPickNext, actPickPrev), "pick"})
 		if inst.AwaitingApproval() {
-			keys = append(keys, [2]string{"y", "approve " + shortInstance(inst)})
+			keys = append(keys, [2]string{k.label(ctxMap, actApprove), "approve " + shortInstance(inst)})
 		}
 		if !inst.Deploying() {
-			keys = append(keys, [2]string{"d", "deploy " + shortInstance(inst)})
+			keys = append(keys, [2]string{k.label(ctxMap, actDeploy), "deploy " + shortInstance(inst)})
 		}
-		if env := m.graph.Env(m.selected); env != nil && len(env.Deploying()) > 0 {
-			keys = append(keys, [2]string{"f", "logs"})
+		if deploying {
+			keys = append(keys, logs)
 		}
-		return append(keys, [2]string{"esc", "unpick"})
+		return append(keys, [2]string{k.label(ctxTabs, actDismiss), "unpick"})
 	}
-	keys = append(keys, [2]string{"n", "pick instance"})
-	if env := m.graph.Env(m.selected); env != nil && len(env.Deploying()) > 0 {
-		keys = append(keys, [2]string{"f", "logs"})
+	keys = append(keys, [2]string{k.label(ctxMap, actPickNext), "pick instance"})
+	if deploying {
+		keys = append(keys, logs)
 	}
 	if !m.replay.on {
-		keys = append(keys, [2]string{"t", "replay"})
+		keys = append(keys, [2]string{k.label(ctxMap, actReplay), "replay"})
 	}
-	return append(keys, [][2]string{{"v", m.cfg.Theme}, {"p", paletteName}, {"e", "export"}}...)
+	return append(keys, [][2]string{{k.label(ctxMap, actTheme), m.cfg.Theme}, {k.label(ctxMap, actPalette), paletteName}, {k.label(ctxMap, actExport), "export"}}...)
 }
 
 func (m Model) deskKeys() [][2]string {
-	keys := [][2]string{{"↑↓", "move"}}
+	k := m.cfg.Keys
+	keys := [][2]string{{k.labels(ctxTabs, actUp, actDown), "move"}}
 	d, ok := m.desk.selection()
 	if !ok {
 		return keys
 	}
-	keys = append(keys, [][2]string{{"c", "config"}, {"f", "logs"}}...)
+	keys = append(keys, [][2]string{{k.label(ctxDesk, actConfig), "config"}, {k.label(ctxDesk, actFollowLogs), "logs"}}...)
 	if d.Status == "PROPOSED" {
-		keys = append(keys, [][2]string{{"y", "approve"}, {"x", "reject"}}...)
+		keys = append(keys, [][2]string{{k.label(ctxDesk, actApprove), "approve"}, {k.label(ctxDesk, actReject), "reject"}}...)
 	}
-	return append(keys, [2]string{"enter", "map"})
+	return append(keys, [2]string{k.label(ctxTabs, actSelect), "map"})
 }
 
 func shortInstance(inst *InstNode) string {
