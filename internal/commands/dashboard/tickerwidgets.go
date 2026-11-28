@@ -3,6 +3,7 @@ package dashboard
 import (
 	"encoding/json"
 	"maps"
+	"math"
 	"net/url"
 	"slices"
 	"strconv"
@@ -14,7 +15,6 @@ import (
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/stash"
 )
 
-// tickerRoom is how wide one stash change may run on the ticker.
 const tickerRoom = 60
 
 const (
@@ -120,7 +120,8 @@ func readsKey(inputs Values, scope Scope, key string) bool {
 }
 
 func wellKnownWidget(c StashChange, st Stash, now time.Time) string {
-	for name, spec := range widgetSpecs {
+	for _, name := range slices.Sorted(maps.Keys(widgetSpecs)) {
+		spec := widgetSpecs[name]
 		if spec.key != c.Key {
 			continue
 		}
@@ -146,7 +147,7 @@ func drawWidget(surface string, v Values) string {
 			return ""
 		}
 		u := &Usage{Value: value, Max: limit, Label: oneLine(str(v, "label"))}
-		filled := min(max(int(value/limit*usageBarCells+0.5), 0), usageBarCells)
+		filled := int(math.Min(math.Max(value/limit*usageBarCells+0.5, 0), usageBarCells))
 		return lipgloss.NewStyle().Foreground(usageColor(u)).Render(strings.Repeat("▮", filled)) +
 			styleFaint.Render(strings.Repeat("▯", usageBarCells-filled)) +
 			styleMuted.Render(" "+usageText(u))
@@ -155,7 +156,8 @@ func drawWidget(surface string, v Values) string {
 		errs, _ := num(v, "errors")
 		out := styleTeal.Render(Rate(rate) + "/s")
 		if errs > 0 {
-			out += styleFaint.Render(" · ") + lipgloss.NewStyle().Foreground(errorColor(int(errs))).Render("✕"+strconv.Itoa(int(errs)))
+			n := int(math.Min(errs, 1e9))
+			out += styleFaint.Render(" · ") + lipgloss.NewStyle().Foreground(errorColor(n)).Render("✕"+strconv.Itoa(n))
 		}
 		if latency, ok := num(v, "latency"); ok {
 			out += styleFaint.Render(" · ") + styleTeal.Render(strconv.FormatFloat(latency, 'f', 0, 64)+"ms")

@@ -512,6 +512,9 @@ func (m Model) mapKeys() [][2]string {
 		if !inst.Deploying() {
 			keys = append(keys, [2]string{"d", "deploy " + shortInstance(inst)})
 		}
+		if env := m.graph.Env(m.selected); env != nil && len(env.Deploying()) > 0 {
+			keys = append(keys, [2]string{"f", "logs"})
+		}
 		return append(keys, [2]string{"esc", "unpick"})
 	}
 	keys = append(keys, [2]string{"n", "pick instance"})
