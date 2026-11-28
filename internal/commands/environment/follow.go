@@ -13,6 +13,7 @@ import (
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/deployments"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/instances"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/types"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/streaming"
 )
 
 // FollowQuietWindow is how long the watcher waits with no active
@@ -31,7 +32,7 @@ type FollowAPI interface {
 	// log-prefix column can be sized to the longest id and stay stable as
 	// new deployments come online wave by wave.
 	ListInstances(ctx context.Context, environmentID string) ([]types.Instance, error)
-	StreamEnvironmentEvents(ctx context.Context, environmentID string) (<-chan types.Event, error)
+	StreamEnvironmentEvents(ctx context.Context, environmentID string) (*streaming.Stream[types.Event], error)
 	GetDeployment(ctx context.Context, id string) (*types.Deployment, error)
 	TailLogs(ctx context.Context, deploymentID string, w io.Writer) error
 }
@@ -45,7 +46,7 @@ func (s sdkFollowAPI) ListInstances(ctx context.Context, environmentID string) (
 	return types.Collect(s.c.Instances.Iter(ctx, instances.ListInput{EnvironmentID: environmentID}))
 }
 
-func (s sdkFollowAPI) StreamEnvironmentEvents(ctx context.Context, environmentID string) (<-chan types.Event, error) {
+func (s sdkFollowAPI) StreamEnvironmentEvents(ctx context.Context, environmentID string) (*streaming.Stream[types.Event], error) {
 	return s.c.Environments.StreamEvents(ctx, environmentID)
 }
 
@@ -84,7 +85,7 @@ func FollowEnvironment(ctx context.Context, api FollowAPI, envID string, w io.Wr
 	}
 	padWidth := maxInstanceIDWidth(insts)
 
-	eventCh, err := api.StreamEnvironmentEvents(ctx, envID)
+	events, err := api.StreamEnvironmentEvents(ctx, envID)
 	if err != nil {
 		return fmt.Errorf("subscribe to environment events for %s: %w", envID, err)
 	}
@@ -102,9 +103,9 @@ func FollowEnvironment(ctx context.Context, api FollowAPI, envID string, w io.Wr
 
 	for {
 		select {
-		case ev, ok := <-eventCh:
+		case ev, ok := <-events.C:
 			if !ok {
-				return nil
+				return streamEnded(events, envID)
 			}
 			depEv, isDeploy := ev.(*types.DeploymentEvent)
 			if !isDeploy {
@@ -127,11 +128,24 @@ func FollowEnvironment(ctx context.Context, api FollowAPI, envID string, w io.Wr
 	}
 }
 
+// streamEnded is FollowEnvironment's result when the event stream closes:
+// nil when the server ended it, and the connection's error otherwise.
+func streamEnded(events *streaming.Stream[types.Event], envID string) error {
+	if err := events.Err(); err != nil {
+		return fmt.Errorf("environment events for %s: %w", envID, err)
+	}
+	return nil
+}
+
 // handleDeploymentEvent kicks off a tail goroutine the first time we
 // see a deployment and tracks whether it's still active. A deployment
 // that arrives already-terminal still gets its logs streamed — TailLogs
 // surfaces the historical batch and returns cleanly when the deployment
 // is past terminal.
+//
+// A tail that fails prints one line under its instance's prefix and does
+// not stop the follow: the other deployments in the rollout keep their
+// tails.
 func handleDeploymentEvent(
 	ctx context.Context,
 	api FollowAPI,
@@ -160,7 +174,9 @@ func handleDeploymentEvent(
 		tails.Add(1)
 		go func() {
 			defer tails.Done()
-			_ = api.TailLogs(ctx, depID, prefixWriter)
+			if tailErr := api.TailLogs(ctx, depID, prefixWriter); tailErr != nil && ctx.Err() == nil {
+				fmt.Fprintf(prefixWriter, "stopped following deployment %s: %v\n", depID, tailErr)
+			}
 		}()
 	}
 

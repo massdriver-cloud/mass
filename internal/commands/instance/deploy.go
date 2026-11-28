@@ -221,7 +221,7 @@ func waitForDeploymentWithLogs(ctx context.Context, api DeployAPI, id string, w 
 		return waitForDeployment(ctx, api, id, DeploymentTimeout)
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("tail logs for deployment %s: %w", id, err)
 	}
 
 	// TailLogs returned cleanly, meaning the deployment is terminal. Fetch the
