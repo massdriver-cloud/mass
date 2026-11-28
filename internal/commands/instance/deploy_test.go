@@ -120,6 +120,8 @@ func TestRunDeployReusesLastConfig(t *testing.T) {
 func TestRunDeployWithParamsReplacesConfig(t *testing.T) {
 	instance.DeploymentStatusSleep = 0 //nolint:reassign // intentionally overriding sleep duration in tests
 	t.Setenv("MEMORY_AMT", "6")
+	t.Setenv("MASS_TEST_QUOTED", `say "hi" \ bye`)
+	t.Setenv("MASS_TEST_KEY", "tier")
 
 	tests := []struct {
 		name        string
@@ -142,6 +144,16 @@ func TestRunDeployWithParamsReplacesConfig(t *testing.T) {
 			params:      map[string]any{"password": "hunter$UNSET_MASS_VAR"},
 			want:        map[string]any{"password": "hunter$UNSET_MASS_VAR"},
 			wantWarning: "$UNSET_MASS_VAR",
+		},
+		{
+			name:   "value with quotes and backslash stays one string",
+			params: map[string]any{"greeting": "${MASS_TEST_QUOTED}", "other": "kept"},
+			want:   map[string]any{"greeting": `say "hi" \ bye`, "other": "kept"},
+		},
+		{
+			name:   "map key expands",
+			params: map[string]any{"${MASS_TEST_KEY}": "gold"},
+			want:   map[string]any{"tier": "gold"},
 		},
 		{
 			name:   "double dollar escapes",

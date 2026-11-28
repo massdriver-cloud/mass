@@ -44,7 +44,8 @@ attributes:
 ```
 
 A reference to a variable that is not set stays as written, and the CLI
-prints a warning naming it. Write `$$` for a literal `$`.
+prints a warning naming it. Write `$$` for a literal `$`. Expansion covers
+the whole file, comments included.
 
 ## Config schema
 

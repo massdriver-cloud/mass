@@ -77,7 +77,7 @@ type DeployOptions struct {
 	// streaming via the GraphQL subscriptions API. The status-polling chatter
 	// is suppressed; only log lines and the final outcome are written.
 	LogWriter io.Writer
-	// Warnings receives a notice naming any `$VAR` in Params with no matching
+	// Warnings receives a notice naming any `$VAR` or `${VAR}` in Params with no matching
 	// environment variable. Nil discards it.
 	Warnings io.Writer
 }
