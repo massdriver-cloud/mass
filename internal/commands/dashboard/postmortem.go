@@ -275,3 +275,14 @@ func lightColor(c lipgloss.Color) bool {
 	}
 	return 0.2126*float64(r)+0.7152*float64(g)+0.0722*float64(b) > 128
 }
+
+func (m Model) passToEditor(msg tea.Msg) (Model, tea.Cmd) {
+	if m.post == nil || m.post.mode != postEdit {
+		return m, nil
+	}
+	p := *m.post
+	var cmd tea.Cmd
+	p.editor, cmd = p.editor.Update(msg)
+	m.post = &p
+	return m, cmd
+}

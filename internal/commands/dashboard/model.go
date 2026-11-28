@@ -202,6 +202,8 @@ type Model struct {
 	watch         watchState
 	incidents     []incidentRecord
 	replayRequest int
+	// pendingStatus is a status read an event asked for during another read.
+	pendingStatus bool
 	events        []Event
 	seen          map[string]time.Time
 	since         time.Time
@@ -471,7 +473,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	case directoryMsg:
 		return m.applyDirectory(msg)
 	case snapshotMsg:
-		return m.applySnapshot(msg)
+		return m.applyRead(msg)
 	case eventsMsg:
 		return m.applyEvents(msg)
 	case historyMsg:
@@ -489,6 +491,10 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 	case tea.KeyMsg:
 		return m.handleKey(msg)
+	default:
+		// The write-up editor's own commands answer with messages of their
+		// own, such as a ctrl+v paste.
+		return m.passToEditor(msg)
 	}
 	return m, nil
 }

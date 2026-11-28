@@ -271,8 +271,8 @@ var tutorialSteps = []tutorialStep{
 	{
 		title: "Selection", env: demoNetwork,
 		text: "The spinning halo marks the selected environment: its name is highlighted and the side panel " +
-			"describes it. When you move the selection with {tabs.left}{tabs.up}{tabs.down}{tabs.right}, the map " +
-			"re-centers there once it rests. ⏸ in the side panel is a deployment awaiting approval; {map.pick_next} picks its " +
+			"describes it. On a live map, moving the selection with {tabs.left}{tabs.up}{tabs.down}{tabs.right} re-centers the map " +
+			"there once it rests. ⏸ in the side panel is a deployment awaiting approval; {map.pick_next} picks its " +
 			"instance and {map.approve} approves it.",
 	},
 	{
@@ -319,8 +319,8 @@ var tutorialSteps = []tutorialStep{
 	{
 		title: "Out of view", env: demoLake,
 		text: "🔭 under a name marks an environment past the edge of the view: one in view links to it, but it is " +
-			"more hops from the center than the dashboard reads. Move the selection onto it with {tabs.left}{tabs.up}{tabs.down}{tabs.right} " +
-			"and the map re-centers there.",
+			"more hops from the center than the dashboard reads. On a live map, selecting it " +
+			"re-centers the map there.",
 	},
 	{
 		title: "No access", env: demoVault,

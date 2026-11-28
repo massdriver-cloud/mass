@@ -80,8 +80,10 @@ func (a *gqlAPI) Annotations(ctx context.Context, projectID, cursor string) ([]A
 		Page page[Annotation] `json:"alphaAnnotations"`
 	}
 	err := a.request(ctx, "dashboardAnnotations", annotationsQuery, vars, &data)
-	if notesForbidden(err) {
+	if forbidden(err) {
 		a.noNotes.Store(true)
+	}
+	if notesRefused(err) {
 		return nil, "", nil
 	}
 	return data.Page.Items, data.Page.Cursor.Next, err
@@ -95,6 +97,7 @@ func (a *gqlAPI) mayAnnotate(ctx context.Context) bool {
 		if a.viewer == nil {
 			return
 		}
+		// A failed check leaves the first refusal to stop the asking.
 		if v, err := a.viewer.Get(ctx); err == nil && v.Kind == viewer.KindServiceAccount {
 			a.noNotes.Store(true)
 		}
@@ -102,12 +105,18 @@ func (a *gqlAPI) mayAnnotate(ctx context.Context) bool {
 	return !a.noNotes.Load()
 }
 
-func notesForbidden(err error) bool {
+func forbidden(err error) bool {
+	return err != nil && errors.Is(gql.ClassifyError(err), gql.ErrForbidden)
+}
+
+// notesRefused also reads the refusal's text, which is too loose a match to
+// stop asking for the rest of the session on.
+func notesRefused(err error) bool {
 	if err == nil {
 		return false
 	}
 	msg := err.Error()
-	return errors.Is(gql.ClassifyError(err), gql.ErrForbidden) || strings.Contains(msg, "permission") || strings.Contains(msg, "service account")
+	return forbidden(err) || strings.Contains(msg, "permission") || strings.Contains(msg, "service account")
 }
 
 // A failed read leaves annotations out and reports why, unless the profile
@@ -143,7 +152,7 @@ func readAnnotations(ctx context.Context, api API, envs []Environment) ([]Annota
 	var err error
 	for i := range projects {
 		all = append(all, results[i]...)
-		if errs[i] != nil && !notesForbidden(errs[i]) {
+		if errs[i] != nil && !notesRefused(errs[i]) {
 			err = errs[i]
 		}
 	}

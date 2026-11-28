@@ -73,7 +73,8 @@ func withStatus(snap *Snapshot, status []Environment) *Snapshot {
 
 // refreshStatus re-reads the status of what is in view. While every
 // environment streams its stash and the audit log is followed, the events
-// already say when a deployment or an alarm moves, and read it then.
+// already say when a deployment or an alarm moves, so the status is read
+// only when one arrives.
 func (m Model) refreshStatus() (Model, tea.Cmd) {
 	if m.live() && m.cfg.EventPoll > 0 {
 		return m, after(m.cfg.Refresh, refreshMsg{seq: m.refreshSeq})
@@ -123,10 +124,24 @@ func (m Model) readAfter(events []Event, poll tea.Cmd) (Model, tea.Cmd) {
 	case m.graph == nil:
 	case layout:
 		m, read = m.fetch()
-	case status && !m.loading:
+	case status && m.loading:
+		m.pendingStatus = true
+	case status:
 		m, read = m.fetchStatus()
 	}
 	return m, tea.Batch(poll, read)
+}
+
+// applyRead applies a read, then the status read an event asked for while
+// it was in flight, since the read may have started before the event.
+func (m Model) applyRead(msg snapshotMsg) (Model, tea.Cmd) {
+	m, cmd := m.applySnapshot(msg)
+	if m.loading || !m.pendingStatus {
+		return m, cmd
+	}
+	m.pendingStatus = false
+	m, read := m.fetchStatus()
+	return m, tea.Batch(cmd, read)
 }
 
 var (
