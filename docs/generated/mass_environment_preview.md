@@ -55,7 +55,8 @@ attributes:
   pr: "${GITHUB_PR}"
 ```
 
-Undefined variables expand to empty strings.
+A reference to a variable that is not set stays as written, and the CLI
+prints a warning naming it. Write `$$` for a literal `$`.
 
 ## Config schema
 
