@@ -50,6 +50,12 @@ func TestTickerWidget(t *testing.T) {
 		Inputs: dashboard.Values{"value": src("INSTANCE", "care-dev-app", "db/connections"), "max": src("instance", "care-dev-app", "db/max_connections")},
 	}}
 	pinnedStash := dashboard.Stash{app: {"db/max_connections": text(app, "db/max_connections", "50")}}
+	usageInput := src("instance", "care-dev-app", "md/v1/usage")
+	usageInput["path"] = []any{"value"}
+	pinnedOverWellKnown := []dashboard.Annotation{{
+		Kind: "WIDGET", Surfaces: []string{dashboard.WidgetUsage}, Entity: dashboard.AnnotationEntity{Typename: "Instance", ID: "care-dev-app"},
+		Inputs: dashboard.Values{"value": usageInput, "max": src("instance", "care-dev-app", "db/max_connections")},
+	}}
 	tests := []struct {
 		name        string
 		change      dashboard.StashChange
@@ -78,6 +84,7 @@ func TestTickerWidget(t *testing.T) {
 			map[string]any{"label": "Bad", "url": "javascript:alert(1)"},
 		}})), want: "🔗 Grafana, runbooks.example.com", color: teal, glyph: "🔗"},
 		{name: "pinned widget", change: set(text(app, "db/connections", "37")), annotations: pinned, stash: pinnedStash, want: "▮▮▮▮▮▮▮▯▯▯ 37/50", color: teal, glyph: "▮"},
+		{name: "pinned over well-known", change: usage(40), annotations: pinnedOverWellKnown, stash: pinnedStash, want: "▮▮▮▮▮▮▮▮▯▯ 40/50", color: orange, glyph: "▮"},
 		{name: "pinned widget missing an input", change: set(text(app, "db/connections", "37")), annotations: pinned, want: "37"},
 		{name: "well-known key in the wrong format", change: set(object(app, "md/v1/health", dashboard.Values{"state": "down"})), want: "state: down"},
 		{name: "json", change: set(object(app, "deploy", dashboard.Values{

@@ -80,7 +80,7 @@ mass dashboard [flags]
       --render string      How the map's dots are drawn: braille dots, or solid blocks for terminals that draw block characters themselves, such as Ghostty (default "braille")
       --stash duration     How often to read the stash when it cannot be streamed, as when the profile signs in without a personal access token or while a stream reconnects; 0 reads it with each refresh (default 3s)
       --theme string       How the map is drawn: constellation, metro, radar, plain (default "constellation")
-      --tutorial           Walk through what the map shows on a made-up organization, offline
+      --tutorial           Walk through what the map shows, offline, on a made-up organization of its own; cannot be combined with --theme, --watch, --read-only, --env, --depth, or --playback
       --watch              Jump to any alarm that starts firing in view while the dashboard is open, and send a desktop notification
 ```
 

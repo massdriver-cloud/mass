@@ -751,8 +751,10 @@ func (m Model) handleViewKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	case "?":
 		m.help = !m.help
 	case "esc":
+		if m.logs.open {
+			return m.closeLogs(), nil
+		}
 		m.filter, m.help, m.picked = "", false, ""
-		m = m.closeLogs()
 	default:
 		m = m.handleTabKey(key)
 	}

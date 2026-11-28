@@ -328,7 +328,8 @@ func (l logView) add(batches []LogBatch) logView {
 	lines := slices.Concat(l.lines, fresh)
 	l.lines = lines[max(len(lines)-logsKept, 0):]
 	if l.back > 0 {
-		l.back = min(l.back+len(fresh), len(l.lines)-1)
+		dropped := len(lines) - len(l.lines)
+		l.back = max(min(l.back+len(fresh)-dropped, len(l.lines)-1), 0)
 	}
 	return l
 }
@@ -383,10 +384,20 @@ func (m Model) logsPanel(w, h int) string {
 	head = append(head, "")
 	room := max(h-len(head), 0)
 	var body []string
-	for i := len(l.lines) - 1 - l.back; i >= 0 && len(body) < room; i-- {
+	end := len(l.lines) - 1 - l.back
+	for i := end; i >= 0 && len(body) < room; i-- {
 		body = append(wrapLog(l.lines[i], w), body...)
 	}
-	body = body[max(len(body)-room, 0):]
+	// Scrolled near the start, fill the window with the lines after it
+	// rather than leave it half empty.
+	for i := end + 1; i < len(l.lines) && len(body) < room; i++ {
+		body = append(body, wrapLog(l.lines[i], w)...)
+	}
+	if end < 0 {
+		body = body[:min(len(body), room)]
+	} else {
+		body = body[max(len(body)-room, 0):]
+	}
 	out := make([]string, 0, len(head)+len(body)+1)
 	out = append(out, head...)
 	if len(l.lines) == 0 {
