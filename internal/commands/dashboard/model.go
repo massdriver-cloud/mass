@@ -486,6 +486,10 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 	case tea.KeyMsg:
 		return m.handleKey(msg)
+	default:
+		// The write-up editor's own commands answer with messages of their
+		// own, such as a ctrl+v paste.
+		return m.passToEditor(msg)
 	}
 	return m, nil
 }
