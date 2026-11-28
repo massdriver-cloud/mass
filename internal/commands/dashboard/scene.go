@@ -69,7 +69,7 @@ func EventEmoji(eventType string) string {
 	case strings.HasPrefix(eventType, "deployment."):
 		return deploymentEmoji(strings.TrimPrefix(eventType, "deployment."))
 	case strings.HasPrefix(eventType, "alarm"):
-		if strings.Contains(eventType, "ok") || strings.Contains(eventType, "resolved") || strings.Contains(eventType, "cleared") {
+		if strings.HasSuffix(eventType, ".ok") || strings.HasSuffix(eventType, ".resolved") || strings.HasSuffix(eventType, ".cleared") {
 			return "✅"
 		}
 		return "🚨"
