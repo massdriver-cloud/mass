@@ -328,8 +328,7 @@ func (l logView) add(batches []LogBatch) logView {
 	lines := slices.Concat(l.lines, fresh)
 	l.lines = lines[max(len(lines)-logsKept, 0):]
 	if l.back > 0 {
-		dropped := len(lines) - len(l.lines)
-		l.back = max(min(l.back+len(fresh)-dropped, len(l.lines)-1), 0)
+		l.back = min(l.back+len(fresh), len(l.lines)-1)
 	}
 	return l
 }
