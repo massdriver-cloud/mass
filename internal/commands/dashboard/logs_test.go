@@ -250,7 +250,7 @@ func TestLogsScroll(t *testing.T) {
 	}{
 		"follows the tail":     {want: []string{"line 299", "f close logs", "pgup pgdn scroll"}},
 		"a page back":          {keys: []string{"pgup"}, want: []string{"lines back"}, dontWant: []string{"line 299"}},
-		"to the start":         {keys: []string{"home"}, want: []string{"line 000"}},
+		"to the start":         {keys: []string{"home"}, want: []string{"line 000", "line 001", "line 020"}},
 		"back to the tail":     {keys: []string{"pgup", "pgup", "end"}, want: []string{"line 299"}, dontWant: []string{"lines back"}},
 		"down past the bottom": {keys: []string{"pgup", "pgdown", "pgdown"}, want: []string{"line 299"}},
 	}

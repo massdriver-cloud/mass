@@ -423,7 +423,7 @@ func TestPeekRendering(t *testing.T) {
 				Version:    types.VersionComparison{Target: "1.1.0"},
 				Params:     []types.ParamComparison{{Path: ".size", Target: types.ParamValue{Present: true, Value: "large"}}},
 			},
-			want: []string{"bundle 1.1.0", "no message", "no completed provision before it, so every param is new", "+ .size large"},
+			want: []string{"bundle 1.1.0", "no message", "no earlier completed provision found, so every param shows as new", "+ .size large"},
 		},
 		{
 			name: "nothing changed",
