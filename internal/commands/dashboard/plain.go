@@ -65,6 +65,9 @@ func newPlainSheet(g *Graph, w, h int) plainSheet {
 		x := col * (sheet.colW + plainGap)
 		for i, env := range envs {
 			if row+1 >= last {
+				if sheet.more == 0 {
+					sheet.moreAt = [2]int{x + 2, min(row, last)}
+				}
 				sheet.more++
 				continue
 			}
@@ -78,7 +81,6 @@ func newPlainSheet(g *Graph, w, h int) plainSheet {
 		if sheet.more == 0 {
 			row++
 		}
-		sheet.moreAt = [2]int{x + 2, min(row, last)}
 	}
 	return sheet
 }
@@ -143,8 +145,12 @@ func (x *svg) plain(w, h int) {
 				nameColor = colorTeal
 			}
 			x.text(p, 6*x.k, 0, name, fs, nameColor, "start", env.ID == s.Selected)
-			col := 6 + float64(min(24, max((sheet.colW-2)/2, 10)))*2
+			col := 2 * float64(4+min(24, max((sheet.colW-2)/2, 10)))
+			edge := float64(2 * (at[0] + sheet.colW - 2))
 			for _, f := range s.plainFacts(env) {
+				if p.X+col+advance(f.text) > edge {
+					break
+				}
 				x.text(p, col*x.k, 0, f.text, fs, f.color, "start", f.bold)
 				col += advance(f.text) + 4
 			}
