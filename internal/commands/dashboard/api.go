@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Khan/genqlient/graphql"
@@ -218,8 +219,7 @@ type Snapshot struct {
 	Runtimes     []Runtime
 	Applications []Application
 	Annotations  []Annotation
-	// AnnotationsErr is why annotations could not be read, such as a
-	// service account, which has none.
+	// AnnotationsErr is why annotations could not be read.
 	AnnotationsErr error
 }
 
@@ -335,7 +335,11 @@ type gqlAPI struct {
 	stash    StashService
 	deploys  DeploymentService
 	deployer Deployer
+	viewer   ViewerReader
 	orgID    string
+
+	whoOnce sync.Once
+	noNotes atomic.Bool
 
 	mu sync.Mutex
 	// limits is the page size each operation settled on after the API
@@ -347,7 +351,7 @@ type gqlAPI struct {
 // GraphQL transport for the client's profile.
 func NewAPI(c *massdriver.Client) API {
 	cfg := c.Config()
-	return &gqlAPI{client: gql.NewV2Client(cfg), audit: c.AuditLogs, stash: c.Stash, deploys: c.Deployments, deployer: NewDeployer(c), orgID: cfg.OrganizationID}
+	return &gqlAPI{client: gql.NewV2Client(cfg), audit: c.AuditLogs, stash: c.Stash, deploys: c.Deployments, deployer: NewDeployer(c), viewer: c.Viewer, orgID: cfg.OrganizationID}
 }
 
 // Services are the SDK services the [API] reads and acts through, besides
@@ -357,12 +361,13 @@ type Services struct {
 	Stash    StashService
 	Deploys  DeploymentService
 	Deployer Deployer
+	Viewer   ViewerReader
 }
 
 // NewAPIWithClient returns an [API] that sends queries through client and
 // reaches everything else through services.
 func NewAPIWithClient(client graphql.Client, services Services, orgID string) API {
-	return &gqlAPI{client: client, audit: services.Audit, stash: services.Stash, deploys: services.Deploys, deployer: services.Deployer, orgID: orgID}
+	return &gqlAPI{client: client, audit: services.Audit, stash: services.Stash, deploys: services.Deploys, deployer: services.Deployer, viewer: services.Viewer, orgID: orgID}
 }
 
 const (

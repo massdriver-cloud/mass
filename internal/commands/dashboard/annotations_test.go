@@ -1,13 +1,18 @@
 package dashboard_test
 
 import (
+	"context"
 	"errors"
+	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/Khan/genqlient/graphql"
 	"github.com/massdriver-cloud/mass/internal/commands/dashboard"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/stash"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/viewer"
 )
 
 func note(surface, typename, id, template string) dashboard.Annotation {
@@ -61,16 +66,107 @@ func TestNotesInTheView(t *testing.T) {
 	}
 }
 
-func TestAnnotationsForAServiceAccount(t *testing.T) {
-	api := withNotes()
-	api.annErr = errors.New("You do not have permission to use annotations as a service account")
-	snap := fixtureSnapshotFrom(t, api)
-	if snap.AnnotationsErr == nil || len(snap.Annotations) != 0 {
-		t.Errorf("annotations = %d, err %v; want none and the reason", len(snap.Annotations), snap.AnnotationsErr)
+func TestAnnotationsShowNoErrorWhenForbidden(t *testing.T) {
+	tests := []struct {
+		name    string
+		err     error
+		wantErr bool
+	}{
+		{name: "a service account", err: errors.New("You do not have permission to use annotations as a service account")},
+		{name: "a refusal", err: &graphql.HTTPError{StatusCode: http.StatusForbidden}},
+		{name: "a failure", err: errors.New("boom"), wantErr: true},
 	}
-	out := view(press(loaded(t, api, config(&opener{}), 200, 60), "?"))
-	if !strings.Contains(out, "Notes and pinned widgets need a") || !strings.Contains(out, "service account") {
-		t.Errorf("help should say why there are no notes:\n%s", out)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			api := withNotes()
+			api.annErr = tc.err
+			snap := fixtureSnapshotFrom(t, api)
+			if (snap.AnnotationsErr != nil) != tc.wantErr || len(snap.Annotations) != 0 {
+				t.Errorf("annotations = %d, err %v; want none, err %v", len(snap.Annotations), snap.AnnotationsErr, tc.wantErr)
+			}
+			out := view(press(loaded(t, api, config(&opener{}), 200, 60), "?"))
+			if strings.Contains(out, "could not be read") != tc.wantErr || strings.Contains(out, "personal access token. This profile") {
+				t.Errorf("help should mention notes only for a failure:\n%s", out)
+			}
+		})
+	}
+}
+
+type fakeViewer struct {
+	kind  viewer.Kind
+	calls int
+}
+
+func (f *fakeViewer) Get(context.Context) (*viewer.Viewer, error) {
+	f.calls++
+	return &viewer.Viewer{Kind: f.kind}, nil
+}
+
+// refusingClient answers like recordingClient, and refuses annotations with
+// refuse when it is set. Fetch sends its reads at once, so it takes them one
+// at a time.
+type refusingClient struct {
+	recordingClient
+	mu     sync.Mutex
+	refuse error
+	notes  int
+}
+
+func (c *refusingClient) MakeRequest(ctx context.Context, req *graphql.Request, resp *graphql.Response) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if req.OpName == "dashboardAnnotations" {
+		c.notes++
+		if c.refuse != nil {
+			return c.refuse
+		}
+	}
+	return c.recordingClient.MakeRequest(ctx, req, resp)
+}
+
+func TestAnnotationsStopForAServiceAccount(t *testing.T) {
+	forbidden := errors.New(`input:2:3: You do not have permission to use annotations as a service account`)
+	tests := []struct {
+		name      string
+		kind      viewer.Kind
+		refuse    error
+		wantNotes int
+		wantRead  int
+		wantErr   bool
+	}{
+		{name: "a person reads them each time", kind: viewer.KindAccount, wantNotes: 2, wantRead: 2},
+		{name: "a service account never asks", kind: viewer.KindServiceAccount},
+		{name: "a refusal stops the asking", kind: viewer.KindAccount, refuse: forbidden, wantNotes: 1},
+		{name: "a 403 stops the asking", kind: viewer.KindAccount, refuse: &graphql.HTTPError{StatusCode: http.StatusForbidden}, wantNotes: 1},
+		{name: "a failure asks again", kind: viewer.KindAccount, refuse: errors.New("boom"), wantNotes: 2, wantErr: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &refusingClient{refuse: tc.refuse, recordingClient: recordingClient{data: map[string]string{
+				"dashboardEnvironments": `{"environments":{"cursor":{"next":null},"items":[{"id":"e1","name":"Dev","project":{"id":"p1","name":"P"}}]}}`,
+				"dashboardRuntimes":     `{"runtimes":{"cursor":{"next":null},"items":[]}}`,
+				"dashboardApplications": `{"applications":{"cursor":{"next":null},"items":[]}}`,
+				"dashboardAnnotations": `{"alphaAnnotations":{"cursor":{"next":null},"items":[` +
+					`{"id":"a1","kind":"NOTE","surfaces":["environment.canvas_legend"],"template":"hi","entity":{"__typename":"Environment","id":"e1"}}]}}`,
+			}}}
+			who := &fakeViewer{kind: tc.kind}
+			api := dashboard.NewAPIWithClient(client, dashboard.Services{Audit: &fakeAudit{}, Viewer: who}, "acme")
+			read := 0
+			for range 2 {
+				snap, err := dashboard.Fetch(t.Context(), api, dashboard.Where{Focus: "e1"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				read += len(snap.Annotations)
+				if (snap.AnnotationsErr != nil) != tc.wantErr {
+					t.Errorf("annotations err = %v, want err %v", snap.AnnotationsErr, tc.wantErr)
+				}
+			}
+			if client.notes != tc.wantNotes || read != tc.wantRead || who.calls != 1 {
+				t.Errorf("asked for annotations %d times and read %d, asked who signs in %d times; want %d, %d, once",
+					client.notes, read, who.calls, tc.wantNotes, tc.wantRead)
+			}
+		})
 	}
 }
 
