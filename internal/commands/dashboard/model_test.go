@@ -205,8 +205,9 @@ func TestModelEvents(t *testing.T) {
 	if api.eventCalls < 3 {
 		t.Fatalf("read events %d times, want polls after the first read", api.eventCalls)
 	}
-	if got := len(api.envReads); got < 4 {
-		t.Errorf("read environment pages %d times, want a re-read after the deployment event", got)
+	if len(api.statusReads) == 0 || len(api.envReads) != 2 {
+		t.Errorf("read status %d times and environments %d; want a status read after the deployment event, and environments once",
+			len(api.statusReads), len(api.envReads))
 	}
 	out := view(model)
 	for _, want := range []string{"just now deployment completed Billing / Development · provision · ana", "30m instance created Care / Development"} {

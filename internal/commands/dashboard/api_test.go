@@ -20,14 +20,18 @@ import (
 )
 
 type fakeAPI struct {
-	envPages    [][]dashboard.Environment
-	runtimes    []dashboard.Runtime
-	apps        []dashboard.Application
-	err         error
-	recent      string
-	noRecent    bool
-	dirErr      error
-	envReads    [][]string
+	envPages [][]dashboard.Environment
+	runtimes []dashboard.Runtime
+	apps     []dashboard.Application
+	err      error
+	recent   string
+	noRecent bool
+	dirErr   error
+	envReads [][]string
+	// statusEnvs answers status reads; with statusEnvs nil, they read
+	// envPages.
+	statusEnvs  []dashboard.Environment
+	statusReads [][]string
 	eventReads  []dashboard.Log
 	eventCalls  int
 	history     []dashboard.Event
@@ -46,6 +50,8 @@ type fakeAPI struct {
 	// before it ends; with streamed nil, subscribing needs a personal token.
 	streamed   map[string][]dashboard.StashEvent
 	subscribed []string
+	// holdStreams keeps each stream open after its events, as a live one is.
+	holdStreams bool
 	// logReads are each deployment's log reads in turn, the last repeating.
 	logReads map[string][]dashboard.DeploymentLog
 	logCalls map[string]int
@@ -88,7 +94,9 @@ func (f *fakeAPI) SubscribeStash(_ context.Context, projectID, environmentID str
 	for _, ev := range events {
 		c <- ev
 	}
-	close(c)
+	if !f.holdStreams {
+		close(c)
+	}
 	return streaming.New(c, nil), nil
 }
 
@@ -155,6 +163,29 @@ func (f *fakeAPI) EnvironmentsByID(ctx context.Context, ids []string, _ string) 
 			if slices.Contains(ids, env.ID) {
 				out = append(out, env)
 			}
+		}
+	}
+	return out, "", nil
+}
+
+func (f *fakeAPI) EnvironmentStatus(ctx context.Context, ids []string, _ string) ([]dashboard.Environment, string, error) {
+	f.scopeMu.Lock()
+	defer f.scopeMu.Unlock()
+	f.statusReads = append(f.statusReads, ids)
+	if err := ctx.Err(); err != nil {
+		return nil, "", err
+	}
+	if f.err != nil {
+		return nil, "", f.err
+	}
+	envs := f.statusEnvs
+	if envs == nil {
+		envs = f.all()
+	}
+	var out []dashboard.Environment
+	for _, env := range envs {
+		if slices.Contains(ids, env.ID) {
+			out = append(out, env)
 		}
 	}
 	return out, "", nil

@@ -3,12 +3,15 @@ package dashboard
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/gql"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/stash"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/viewer"
 	"github.com/osteele/liquid"
 	"golang.org/x/sync/errgroup"
 )
@@ -59,7 +62,15 @@ const annotationsQuery = `query dashboardAnnotations($organizationId: ID!, $proj
   }
 }`
 
+// ViewerReader tells who the profile signs in as.
+type ViewerReader interface {
+	Get(ctx context.Context) (*viewer.Viewer, error)
+}
+
 func (a *gqlAPI) Annotations(ctx context.Context, projectID, cursor string) ([]Annotation, string, error) {
+	if !a.mayAnnotate(ctx) {
+		return nil, "", nil
+	}
 	cur := map[string]any{"limit": pageLimit}
 	if cursor != "" {
 		cur["next"] = cursor
@@ -69,11 +80,38 @@ func (a *gqlAPI) Annotations(ctx context.Context, projectID, cursor string) ([]A
 		Page page[Annotation] `json:"alphaAnnotations"`
 	}
 	err := a.request(ctx, "dashboardAnnotations", annotationsQuery, vars, &data)
+	if notesForbidden(err) {
+		a.noNotes.Store(true)
+		return nil, "", nil
+	}
 	return data.Page.Items, data.Page.Cursor.Next, err
 }
 
-// A service account has no annotations, so a failed read leaves them out
-// and reports why.
+// A service account has no annotations, yet the API refuses it the query
+// rather than answering with none, so the dashboard asks once who signs in
+// and stops asking after the first refusal.
+func (a *gqlAPI) mayAnnotate(ctx context.Context) bool {
+	a.whoOnce.Do(func() {
+		if a.viewer == nil {
+			return
+		}
+		if v, err := a.viewer.Get(ctx); err == nil && v.Kind == viewer.KindServiceAccount {
+			a.noNotes.Store(true)
+		}
+	})
+	return !a.noNotes.Load()
+}
+
+func notesForbidden(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return errors.Is(gql.ClassifyError(err), gql.ErrForbidden) || strings.Contains(msg, "permission") || strings.Contains(msg, "service account")
+}
+
+// A failed read leaves annotations out and reports why, unless the profile
+// may not have any.
 func readAnnotations(ctx context.Context, api API, envs []Environment) ([]Annotation, error) {
 	var projects []string
 	seen := map[string]bool{}
@@ -105,7 +143,7 @@ func readAnnotations(ctx context.Context, api API, envs []Environment) ([]Annota
 	var err error
 	for i := range projects {
 		all = append(all, results[i]...)
-		if errs[i] != nil {
+		if errs[i] != nil && !notesForbidden(errs[i]) {
 			err = errs[i]
 		}
 	}

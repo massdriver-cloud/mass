@@ -22,7 +22,7 @@ func NewCmdDashboard() *cobra.Command {
 		Args:    cobra.NoArgs,
 		RunE:    runDashboard,
 	}
-	cmd.Flags().Duration("refresh", dashboardRefresh, "How often to re-read the organization; 0 reads once")
+	cmd.Flags().Duration("refresh", dashboardRefresh, "How often to re-read the status, deployments, and alarms of the instances in view, unless every environment in view streams; 0 re-reads them only when the audit log shows a change")
 	cmd.Flags().Duration("events", dashboardEvents, "How often to read new activity from the audit log; 0 turns the live ticker off")
 	cmd.Flags().Duration("stash", dashboardStash, "How often to read the stash when it cannot be streamed, as when the profile signs in without a personal access token or while a stream reconnects; 0 reads it with each refresh")
 	cmd.Flags().String("env", "", "Environment to center on, by id; the most recently deployed one when left out")

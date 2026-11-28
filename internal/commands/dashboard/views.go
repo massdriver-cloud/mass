@@ -464,9 +464,6 @@ func Legend(k Keymap, watch bool, notesErr error) string {
 	)
 	if notesErr != nil {
 		why := "Notes and pinned widgets could not be read: " + clean(notesErr.Error())
-		if strings.Contains(notesErr.Error(), "service account") {
-			why = "Notes and pinned widgets need a personal access token. This profile signs in as a service account."
-		}
 		rows = append(rows, "", styleMuted.Render(why))
 	}
 	return strings.Join(rows, "\n")

@@ -102,6 +102,10 @@ func (a recordedAPI) EnvironmentsByID(_ context.Context, ids []string, _ string)
 	return out, "", nil
 }
 
+func (a recordedAPI) EnvironmentStatus(ctx context.Context, ids []string, cursor string) ([]Environment, string, error) {
+	return a.EnvironmentsByID(ctx, ids, cursor)
+}
+
 func (a recordedAPI) Directory(context.Context, string) ([]Place, string, error) {
 	out := make([]Place, 0, len(a.rec.Environments))
 	for _, env := range a.rec.Environments {

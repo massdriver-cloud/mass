@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Khan/genqlient/graphql"
@@ -28,6 +29,10 @@ import (
 // page and the cursor for the next, empty on the last page.
 type API interface {
 	EnvironmentsByID(ctx context.Context, ids []string, cursor string) ([]Environment, string, error)
+	// EnvironmentStatus reads only what changes from moment to moment in
+	// each environment: its instances' status, versions, latest deployment,
+	// and alarms.
+	EnvironmentStatus(ctx context.Context, ids []string, cursor string) ([]Environment, string, error)
 	Directory(ctx context.Context, cursor string) ([]Place, string, error)
 	RecentEnvironment(ctx context.Context) (string, error)
 	Runtimes(ctx context.Context, cursor string) ([]Runtime, string, error)
@@ -218,8 +223,7 @@ type Snapshot struct {
 	Runtimes     []Runtime
 	Applications []Application
 	Annotations  []Annotation
-	// AnnotationsErr is why annotations could not be read, such as a
-	// service account, which has none.
+	// AnnotationsErr is why annotations could not be read.
 	AnnotationsErr error
 }
 
@@ -283,13 +287,16 @@ func cleanSnapshot(snap *Snapshot) {
 	}
 	for i := range snap.Environments {
 		for j := range snap.Environments[i].Instances {
-			inst := &snap.Environments[i].Instances[j]
-			inst.DeployedVersion, inst.AvailableUpgrade = clean(inst.DeployedVersion), clean(inst.AvailableUpgrade)
-			cleanBundle(inst.Bundle)
-			if inst.LatestProvision != nil {
-				cleanBundle(inst.LatestProvision.Bundle)
-			}
+			cleanInstance(&snap.Environments[i].Instances[j])
 		}
+	}
+}
+
+func cleanInstance(inst *Instance) {
+	inst.DeployedVersion, inst.AvailableUpgrade = clean(inst.DeployedVersion), clean(inst.AvailableUpgrade)
+	cleanBundle(inst.Bundle)
+	if inst.LatestProvision != nil {
+		cleanBundle(inst.LatestProvision.Bundle)
 	}
 }
 
@@ -335,7 +342,11 @@ type gqlAPI struct {
 	stash    StashService
 	deploys  DeploymentService
 	deployer Deployer
+	viewer   ViewerReader
 	orgID    string
+
+	whoOnce sync.Once
+	noNotes atomic.Bool
 
 	mu sync.Mutex
 	// limits is the page size each operation settled on after the API
@@ -347,7 +358,7 @@ type gqlAPI struct {
 // GraphQL transport for the client's profile.
 func NewAPI(c *massdriver.Client) API {
 	cfg := c.Config()
-	return &gqlAPI{client: gql.NewV2Client(cfg), audit: c.AuditLogs, stash: c.Stash, deploys: c.Deployments, deployer: NewDeployer(c), orgID: cfg.OrganizationID}
+	return &gqlAPI{client: gql.NewV2Client(cfg), audit: c.AuditLogs, stash: c.Stash, deploys: c.Deployments, deployer: NewDeployer(c), viewer: c.Viewer, orgID: cfg.OrganizationID}
 }
 
 // Services are the SDK services the [API] reads and acts through, besides
@@ -357,12 +368,13 @@ type Services struct {
 	Stash    StashService
 	Deploys  DeploymentService
 	Deployer Deployer
+	Viewer   ViewerReader
 }
 
 // NewAPIWithClient returns an [API] that sends queries through client and
 // reaches everything else through services.
 func NewAPIWithClient(client graphql.Client, services Services, orgID string) API {
-	return &gqlAPI{client: client, audit: services.Audit, stash: services.Stash, deploys: services.Deploys, deployer: services.Deployer, orgID: orgID}
+	return &gqlAPI{client: client, audit: services.Audit, stash: services.Stash, deploys: services.Deploys, deployer: services.Deployer, viewer: services.Viewer, orgID: orgID}
 }
 
 const (

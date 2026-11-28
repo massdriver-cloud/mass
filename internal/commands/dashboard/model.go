@@ -57,7 +57,8 @@ type Config struct {
 	// Context cancels reads still in flight when the dashboard closes.
 	Context context.Context //nolint:containedctx // the model outlives any one call
 	Org     string
-	// Refresh is how often to re-read the organization; zero reads once.
+	// Refresh is how often to re-read the status of what is in view; zero
+	// reads it only when an event says it changed.
 	Refresh time.Duration
 	// EventPoll is how often to read new audit log events; zero never does.
 	EventPoll time.Duration
@@ -265,12 +266,7 @@ func frame() tea.Cmd {
 // fetch reads the organization around the focus, cancelling a read still in
 // flight, whose answer would be thrown away.
 func (m Model) fetch() (Model, tea.Cmd) {
-	if m.cancelFetch != nil {
-		m.cancelFetch()
-	}
-	ctx, cancel := context.WithCancel(m.ctx())
-	m.fetchSeq++
-	m.loading, m.cancelFetch = true, cancel
+	m, ctx, cancel := m.startRead()
 	return m, m.read(ctx, cancel)
 }
 
@@ -461,7 +457,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		if msg.seq != m.refreshSeq {
 			return m, nil
 		}
-		return m.reload()
+		return m.refreshStatus()
 	case eventPollMsg:
 		return m, m.fetchEvents(false)
 	case stashPollMsg, stashMsg, subscribedMsg, stashEventsMsg, stashClosedMsg, resubscribeMsg:
@@ -582,8 +578,6 @@ func (m Model) applySnapshot(msg snapshotMsg) (Model, tea.Cmd) {
 	return m, tea.Batch(after(m.cfg.Refresh, refreshMsg{seq: m.refreshSeq}), alert, desk)
 }
 
-// applyEvents re-reads the organization on a deployment event so rings and
-// spinners catch up with it.
 func (m Model) freshEvents(events []Event) (Model, []Event) {
 	fresh := make([]Event, 0, len(events))
 	for _, ev := range events {
@@ -628,24 +622,17 @@ func (m Model) applyEvents(msg eventsMsg) (Model, tea.Cmd) {
 	for id, f := range m.flashes {
 		flashes[id] = f
 	}
-	deployed := false
 	for _, ev := range fresh {
 		if ev.EnvID != "" {
 			flashes[ev.EnvID] = Flash{Label: EventLabel(ev), Emoji: EventEmoji(ev.Type)}
 		}
-		deployed = deployed || m.changesTheView(ev)
 	}
 	m.flashes = flashes
-	if deployed && !m.loading {
-		next, read := m.fetch()
-		return next, tea.Batch(poll, read)
-	}
-	return m, poll
+	return m.readAfter(fresh, poll)
 }
 
-// changesTheMap reports whether an event changes something the map draws
-// that only a full read picks up: a deployment or an alarm. The stash has its
-// own feed.
+// changesTheView reports whether an event changes the status of something
+// the map draws: a deployment or an alarm. The stash has its own feed.
 func (m Model) changesTheView(ev Event) bool {
 	return changesTheMap(ev.Type) && m.graph != nil && m.graph.Env(ev.EnvID) != nil
 }
