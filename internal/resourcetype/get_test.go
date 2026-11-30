@@ -94,6 +94,9 @@ func TestListLeavesProjectAndViewerOutOfTheFilter(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
+	if len(mock.Requests()) == 0 {
+		t.Fatal("List sent no request")
+	}
 	filter, ok := mock.Requests()[0].Variables["filter"].(map[string]any)
 	if !ok {
 		t.Fatalf("filter = %v, want map", mock.Requests()[0].Variables["filter"])
