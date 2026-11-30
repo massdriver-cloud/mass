@@ -75,3 +75,32 @@ func TestList(t *testing.T) {
 		}
 	}
 }
+
+// The API rejects `projectId: ""` as an unknown project and reads
+// `viewer: false` as "grant-only repositories", so neither may be sent unset.
+func TestListLeavesProjectAndViewerOutOfTheFilter(t *testing.T) {
+	mock := gqltest.NewClient(gqltest.RespondWithData(map[string]any{
+		"ociRepos": map[string]any{"cursor": map[string]any{}, "items": []map[string]any{}},
+	}))
+	mdClient, err := massdriver.NewClient(
+		massdriver.WithGQLClient(mock),
+		massdriver.WithOrganizationID("test-org"),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err = resourcetype.List(t.Context(), mdClient); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	filter, ok := mock.Requests()[0].Variables["filter"].(map[string]any)
+	if !ok {
+		t.Fatalf("filter = %v, want map", mock.Requests()[0].Variables["filter"])
+	}
+	for _, key := range []string{"projectId", "viewer"} {
+		if v, present := filter[key]; present {
+			t.Errorf("filter.%s = %#v, want key absent", key, v)
+		}
+	}
+}
