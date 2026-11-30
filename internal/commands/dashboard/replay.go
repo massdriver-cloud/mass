@@ -193,8 +193,12 @@ func (m Model) replayTicker() string {
 	if r.log.Truncated {
 		parts = append(parts, styleUpgrade.Render(fmt.Sprintf("newest %d only", len(r.log.Events))))
 	}
+	var items []string
 	for i := r.pos - 1; i >= 0 && i >= r.pos-4; i-- {
-		parts = append(parts, m.tickerItem(r.log.Events[i], r.log.Events[max(r.pos-1, 0)].At))
+		items = append(items, m.tickerItem(r.log.Events[i], r.log.Events[max(r.pos-1, 0)].At))
+	}
+	if len(items) > 0 {
+		parts = append(parts, strings.Join(items, tickerSep()))
 	}
 	return strings.Join(parts, "  ")
 }

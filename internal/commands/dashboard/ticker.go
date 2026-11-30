@@ -39,19 +39,24 @@ func (m Model) ticker() string {
 	if m.frame%16 >= 8 {
 		live = styleFaint.Render("●")
 	}
-	parts := []string{live + styleMuted.Render(" LIVE")}
+	head := live + styleMuted.Render(" LIVE")
 	if len(m.events) == 0 {
-		parts = append(parts, styleFaint.Render("waiting for activity"))
+		return head + "   " + styleFaint.Render("waiting for activity")
 	}
 	now := m.cfg.Now()
+	var items []string
 	for _, ev := range m.events {
-		parts = append(parts, m.tickerItem(ev, now))
-		if lipgloss.Width(strings.Join(parts, "   ")) > m.width {
+		items = append(items, m.tickerItem(ev, now))
+		if lipgloss.Width(head+"   "+strings.Join(items, tickerSep())) > m.width {
 			break
 		}
 	}
-	return strings.Join(parts, "   ")
+	return head + "   " + strings.Join(items, tickerSep())
 }
+
+// tickerSep has to stand out from the " · " inside an item, so each event's
+// end is plain to see.
+func tickerSep() string { return styleMuted.Render("  │  ") }
 
 func (m Model) tickerItem(ev Event, now time.Time) string {
 	text := EventLabel(ev)

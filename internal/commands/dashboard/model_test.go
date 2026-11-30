@@ -227,6 +227,9 @@ func TestModelEvents(t *testing.T) {
 	if strings.Count(ticker, "instance created") != 1 || strings.Count(ticker, "deployment completed") != 1 {
 		t.Errorf("an event read twice should show once:\n%s", ticker)
 	}
+	if !strings.Contains(ticker, "deployment completed Billing / Development · provision · ana  │  ") {
+		t.Errorf("events on the ticker should be set apart by a bar:\n%s", ticker)
+	}
 	if !strings.Contains(ticker, "secret set") {
 		t.Errorf("an event committed after newer ones were read should still show:\n%s", ticker)
 	}
