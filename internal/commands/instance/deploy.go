@@ -192,8 +192,8 @@ func interpolateParams(params map[string]any, warnings io.Writer) (map[string]an
 
 // waitForDeployment polls the deployment until it reaches a terminal state,
 // printing each status check to stdout. Returns the final Deployment on success
-// or an error on FAILED/ABORTED/REJECTED. A timeout of zero waits until the
-// deployment finishes or ctx ends.
+// or an error on FAILED/ABORTED/REJECTED, or when a non-zero timeout passes
+// first. A timeout of zero waits until the deployment finishes or ctx ends.
 func waitForDeployment(ctx context.Context, api DeployAPI, id string, timeout time.Duration) (*types.Deployment, error) {
 	deadline := time.Now().Add(timeout)
 	failures := 0
@@ -223,7 +223,8 @@ func waitForDeployment(ctx context.Context, api DeployAPI, id string, timeout ti
 		}
 
 		if timeout > 0 && time.Now().After(deadline) {
-			return nil, fmt.Errorf("timed out waiting for deployment %s", id)
+			return nil, fmt.Errorf("stopped waiting after %s: deployment %s is still %s and keeps running; follow it with `mass deployment logs %s`",
+				timeout, id, deployment.Status, id)
 		}
 
 		if sleepErr := sleepCtx(ctx, DeploymentStatusSleep); sleepErr != nil {
