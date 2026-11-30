@@ -90,6 +90,42 @@ app:
       required: false
 `
 
+func TestCheckRuntimeConstraint(t *testing.T) {
+	tests := []struct {
+		name    string
+		spec    string
+		wantErr string
+	}{
+		{name: "no app block", spec: "name: plain\n"},
+		{name: "application with app.runtime", spec: "app: {runtime: lambda@~1.2}\n"},
+		{
+			name:    "application sets app.runtime_constraint",
+			spec:    "app: {runtime: lambda@~1.2, runtime_constraint: ~1.2}\n",
+			wantErr: "remove 'app.runtime_constraint' from massdriver.yaml; mass sets it from 'app.runtime'",
+		},
+		{
+			name:    "bundle without app.runtime sets app.runtime_constraint",
+			spec:    "app: {runtime_constraint: ~1.2}\n",
+			wantErr: "remove 'app.runtime_constraint' from massdriver.yaml",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := bundle.CheckRuntimeConstraint(mustYAML(t, tc.spec))
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err = %v, want containing %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
 func TestCheckRuntime(t *testing.T) {
 	ref := bundle.RuntimeRef{Name: "lambda", Version: "1.2.7"}
 
@@ -200,6 +236,7 @@ resources:
     required: true
 app:
   runtime: lambda@1.2.7
+  runtime_constraint: "~1.2"
   envs:
     MEMORY: .params.memory | tostring
     DB_HOST: .dependencies.db.host
@@ -232,7 +269,7 @@ app:
 			application: "name: app\nversion: 0.1.0\napp:\n  runtime: lambda@~1.2\n  envs:\n    STAGE: '@text \"prod\"'\n",
 			runtime:     "name: lambda\nprovides: [runtime]\n",
 			check: func(t *testing.T, merged map[string]any) {
-				want := mustYAML(t, "runtime: lambda@1.2.7\nenvs:\n  STAGE: '@text \"prod\"'\n")
+				want := mustYAML(t, "runtime: lambda@1.2.7\nruntime_constraint: \"~1.2\"\nenvs:\n  STAGE: '@text \"prod\"'\n")
 				if !reflect.DeepEqual(merged["app"], want) {
 					t.Errorf("app = %v, want %v", merged["app"], want)
 				}
@@ -242,6 +279,11 @@ app:
 			name:        "application app sets a key other than envs and secrets",
 			application: "name: app\nversion: 0.1.0\napp:\n  policies:\n    - .dependencies.network.data.read\n",
 			wantErr:     "may only set runtime, envs, and secrets under 'app'; remove: policies",
+		},
+		{
+			name:        "application sets app.runtime_constraint",
+			application: "name: app\nversion: 0.1.0\napp:\n  runtime: lambda@~1.2\n  runtime_constraint: ~1.3\n",
+			wantErr:     "may only set runtime, envs, and secrets under 'app'; remove: runtime_constraint",
 		},
 		{
 			name:        "application sets a runtime-owned key",

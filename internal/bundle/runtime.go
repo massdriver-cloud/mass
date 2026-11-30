@@ -16,6 +16,11 @@ import (
 // RuntimeKey is the key under `app` naming the runtime an application runs on.
 const RuntimeKey = "runtime"
 
+// RuntimeConstraintKey is the key under `app` that keeps the version constraint
+// from the application's `app.runtime` after `app.runtime` is pinned to an
+// exact version.
+const RuntimeConstraintKey = "runtime_constraint"
+
 // ProvidesKey lists what a bundle provides, from ProvidesValues.
 const ProvidesKey = "provides"
 
@@ -43,8 +48,8 @@ var legacyInputKeys = []string{"connections", "artifacts"}
 var envReferenceRegex = regexp.MustCompile(`\.(params|dependencies|connections)\.([A-Za-z0-9_-]+)`)
 
 // RuntimeRef identifies the exact runtime an application was merged with. Its
-// pinned form replaces the application's `app.runtime` constraint in the merged
-// massdriver.yaml.
+// pinned form replaces the application's `app.runtime` in the merged
+// massdriver.yaml, and Constraint is kept as `app.runtime_constraint`.
 type RuntimeRef struct {
 	Name       string
 	Constraint string
@@ -70,6 +75,16 @@ func AppRuntime(spec map[string]any) (any, bool) {
 	app, _ := spec["app"].(map[string]any)
 	raw, ok := app[RuntimeKey]
 	return raw, ok
+}
+
+// CheckRuntimeConstraint rejects a source massdriver.yaml that sets
+// `app.runtime_constraint`, which mass writes from `app.runtime`.
+func CheckRuntimeConstraint(spec map[string]any) error {
+	app, _ := spec["app"].(map[string]any)
+	if _, ok := app[RuntimeConstraintKey]; ok {
+		return errors.New("remove 'app.runtime_constraint' from massdriver.yaml; mass sets it from 'app.runtime' when it assembles an application")
+	}
+	return nil
 }
 
 // ProvidesRuntimeValue reports whether a massdriver.yaml document lists
@@ -359,6 +374,7 @@ func mergeApp(runtime, application map[string]any, ref RuntimeRef) (map[string]a
 		merged = map[string]any{}
 	}
 	merged[RuntimeKey] = ref.pinned()
+	merged[RuntimeConstraintKey] = ref.Constraint
 	for _, section := range []string{"envs", "secrets"} {
 		combined, err := mergeDisjoint(runtimeApp[section], applicationApp[section], "app."+section)
 		if err != nil {
