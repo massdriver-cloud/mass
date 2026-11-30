@@ -588,6 +588,9 @@ func (m Model) applySnapshot(msg snapshotMsg) (Model, tea.Cmd) {
 func (m Model) freshEvents(events []Event) (Model, []Event) {
 	fresh := make([]Event, 0, len(events))
 	for _, ev := range events {
+		if ev.At.After(m.since) {
+			m.since = ev.At
+		}
 		// The stash feed already carries each stash change, with its value.
 		if strings.HasPrefix(ev.Type, "stash") {
 			continue
@@ -595,9 +598,6 @@ func (m Model) freshEvents(events []Event) (Model, []Event) {
 		if _, ok := m.seen[ev.ID]; !ok {
 			m.seen[ev.ID] = ev.At
 			fresh = append(fresh, ev)
-		}
-		if ev.At.After(m.since) {
-			m.since = ev.At
 		}
 	}
 	for id, at := range m.seen {

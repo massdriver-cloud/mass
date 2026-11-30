@@ -241,6 +241,17 @@ func TestModelEvents(t *testing.T) {
 	if out := view(pump(t, m, []tea.Cmd{m.Init()}, 40)); strings.Contains(out, "since the last check") {
 		t.Errorf("a poll cut short within what was already read missed nothing:\n%s", out)
 	}
+
+	stashOnly := fixture()
+	stashOnly.eventReads = []dashboard.Log{
+		{Events: []dashboard.Event{{ID: "s1", Type: "stash.entry.set", At: fixedNow()}}},
+		{Events: []dashboard.Event{{ID: "s0", Type: "stash.entry.set", At: fixedNow().Add(-time.Second)}, {ID: "s1", Type: "stash.entry.set", At: fixedNow()}}, Truncated: true},
+	}
+	m = dashboard.NewModel(stashOnly, config(&opener{}))
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 260, Height: 48})
+	if out := view(pump(t, m, []tea.Cmd{m.Init()}, 40)); strings.Contains(out, "since the last check") {
+		t.Errorf("stash events already read count toward what was read:\n%s", out)
+	}
 }
 
 func TestModelMovesSelection(t *testing.T) {
