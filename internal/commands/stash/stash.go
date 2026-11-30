@@ -132,8 +132,6 @@ func ResolveScope(ctx context.Context, api API, ref string) (sdkstash.Scope, err
 	return sdkstash.Scope{}, fmt.Errorf("invalid scope %q: expected a project, environment, component, instance, or deployment identifier", ref)
 }
 
-// componentScopeID turns "billing-*-app" or "billing--app" into the
-// component ID the API takes, "billing-app".
 func componentScopeID(ref string) (string, bool) {
 	m := componentPattern.FindStringSubmatch(ref)
 	if m == nil {
