@@ -474,8 +474,13 @@ func readKeyList(name action, node yaml.Node) ([]string, error) {
 		if !ok {
 			return nil, fmt.Errorf("%s: no key %q", name, key)
 		}
-		if norm == interrupt && !defaults[interrupt] {
-			return nil, fmt.Errorf("%s: %s always quits and cannot be bound to anything else", name, interrupt)
+		if norm == interrupt {
+			if !defaults[interrupt] {
+				return nil, fmt.Errorf("%s: %s always quits and cannot be bound to anything else", name, interrupt)
+			}
+			// newKeymap puts it back only where it is a default, so listing it
+			// cannot spread it to another screen.
+			continue
 		}
 		if !slices.Contains(keys, norm) {
 			keys = append(keys, norm)

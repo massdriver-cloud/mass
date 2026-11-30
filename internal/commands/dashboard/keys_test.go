@@ -44,6 +44,7 @@ func TestLoadKeys(t *testing.T) {
 		{name: "not a list", file: "keys:\n  approve: {y: n}\n", wantErr: []string{"approve:", "yaml"}},
 		{name: "a list of lists", file: "keys:\n  approve: [[y]]\n", wantErr: []string{"approve:", "yaml"}},
 		{name: "interrupt kept", file: "keys:\n  quit: []\n  force_quit: [f12]\n  cancel: [esc]\n"},
+		{name: "interrupt where it is a default", file: "keys:\n  cancel: [esc, ctrl+c]\n"},
 		{name: "interrupt elsewhere", file: "keys:\n  approve: [ctrl+c]\n", wantErr: []string{"approve: ctrl+c always quits"}},
 		{name: "unknown setting", file: "key:\n  approve: [y]\n", wantErr: []string{"field key not found"}},
 		{name: "two actions in one context", file: "keys:\n  approve: [x]\n", wantErr: []string{"x is bound to both approve and reject in deployments"}},
