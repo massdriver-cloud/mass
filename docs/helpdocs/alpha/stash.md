@@ -29,11 +29,14 @@ The scope is an identifier. Its shape tells the kind of entity:
 | Scope | Kind |
 | --- | --- |
 | `billing` | project |
-| `billing-dev` | environment or component |
+| `billing-dev` | environment |
+| `billing-*-app` | component |
 | `billing-dev-app` | instance |
 | a UUID | deployment |
 
-An environment and a component have the same shape. The CLI looks up both. When both exist, add a prefix to choose one: `env:billing-app` or `component:billing-app`. The prefixes `project:`, `env:`, `environment:`, `component:`, `instance:`, and `deployment:` are always accepted.
+A component is its app in every environment, so `*` takes the environment's place. Quote it in a shell (`'billing-*-app'`), or leave the slot empty: `billing--app`.
+
+Older scripts that write a component as `billing-app` still work. The CLI looks for an environment and a component with that ID, and when both exist it asks you to choose. The prefixes `project:`, `env:`, `environment:`, `component:`, `instance:`, and `deployment:` are always accepted.
 
 ## How it works
 

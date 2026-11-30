@@ -121,6 +121,11 @@ func TestResolveScope(t *testing.T) {
 		{ref: "api", want: "project:api"},
 		{ref: "api-prod", want: "environment:api-prod"},
 		{ref: "api-cache", want: "component:api-cache"},
+		{ref: "api-*-db", want: "component:api-db"},
+		{ref: "api--db", want: "component:api-db"},
+		{ref: "api-*-gone", want: "component:api-gone"},
+		{ref: "component:api-*-db", want: "component:api-db"},
+		{ref: "component:api--db", want: "component:api-db"},
 		{ref: "api-prod-db", want: "instance:api-prod-db"},
 		{ref: "a1b2c3d4-0000-0000-0000-000000000001", want: "deployment:a1b2c3d4-0000-0000-0000-000000000001"},
 		{ref: "project:api", want: "project:api"},
@@ -129,11 +134,13 @@ func TestResolveScope(t *testing.T) {
 		{ref: "component:api-db", want: "component:api-db"},
 		{ref: "instance:api-prod-db", want: "instance:api-prod-db"},
 		{ref: "deployment:a1b2c3d4-0000-0000-0000-000000000001", want: "deployment:a1b2c3d4-0000-0000-0000-000000000001"},
-		{ref: "api-db", wantErr: "api-db matches an environment and a component; use env:api-db or component:api-db"},
+		{ref: "api-db", wantErr: "api-db matches an environment and a component; use env:api-db for the environment or 'api-*-db' for the component"},
 		{ref: "api-gone", wantErr: "no environment or component api-gone: not found"},
 		{ref: "org:api", wantErr: `unknown scope prefix "org"`},
 		{ref: "API", wantErr: `invalid scope "API"`},
 		{ref: "a-b-c-d", wantErr: `invalid scope "a-b-c-d"`},
+		{ref: "api-**-db", wantErr: `invalid scope "api-**-db"`},
+		{ref: "env:api-*-db", wantErr: `invalid environment identifier "api-*-db"`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.ref, func(t *testing.T) {
