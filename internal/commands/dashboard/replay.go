@@ -154,7 +154,7 @@ func (m Model) advanceReplay() Model {
 			r.paused = true
 			break
 		}
-		if ev := r.log.Events[r.pos]; ev.EnvID != "" {
+		if ev := r.log.Events[r.pos]; ev.EnvID != "" && onTicker(ev) {
 			m.flashes[ev.EnvID] = Flash{Label: EventLabel(ev), Emoji: EventEmoji(ev.Type)}
 		}
 		r.pos++

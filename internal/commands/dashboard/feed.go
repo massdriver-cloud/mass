@@ -178,10 +178,11 @@ func (m Model) takeStash(st Stash, news func(Scope) bool) Model {
 	for _, c := range changes {
 		ev := m.graph.StashEvent(c, m.snap.Annotations, m.stash, now)
 		ev.Emoji, _ = Newsworthy(c, m.snap.Annotations)
+		ev.Stat = true
 		fresh = append(fresh, ev)
 		ids[ev.ID] = true
 		if ev.EnvID != "" && !m.replay.on {
-			flashes[ev.EnvID] = Flash{Label: c.Key, Emoji: ev.Emoji}
+			flashes[ev.EnvID] = Flash{Label: statWords[ev.Emoji], Emoji: ev.Emoji}
 		}
 	}
 	m.flashes = flashes

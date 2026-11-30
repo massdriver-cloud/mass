@@ -64,7 +64,7 @@ func (m Model) ticker() string {
 // and the stats the stash feed lets through. The rest of the audit log is
 // configuration, kept for incident write-ups but too noisy to scroll by.
 func onTicker(ev Event) bool {
-	return changesTheMap(ev.Type) || strings.HasPrefix(ev.Type, "stash.")
+	return changesTheMap(ev.Type) || ev.Stat
 }
 
 // tickerSep has to stand out from the " · " inside an item, so each event's

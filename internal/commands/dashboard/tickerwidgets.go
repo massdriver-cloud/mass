@@ -19,6 +19,9 @@ const tickerRoom = 60
 
 var statWidgets = []string{WidgetHealth, WidgetUsage, WidgetTraffic}
 
+// statWords names a stat by its emoji, for --flashes words.
+var statWords = map[string]string{"🩺": "health", "📊": "usage", "📈": "traffic"}
+
 const (
 	usageBarCells  = 10
 	maxHeaderLinks = 8

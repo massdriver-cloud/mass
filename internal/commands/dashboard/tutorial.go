@@ -226,7 +226,7 @@ var demoFlashes = []Event{
 	{Type: "deployment.completed", EnvID: demoNetwork, Detail: "provision", Actor: "kai"},
 	{Type: "deployment.failed", EnvID: demoData, Detail: "provision"},
 	{Type: "alarm.fired", EnvID: demoStore, Detail: "CPU above 90%"},
-	{Type: "stash.set", EnvID: demoStaging, Detail: "api ● degraded", Emoji: "🩺"},
+	{Type: "stash.set", EnvID: demoStaging, Detail: "api ● degraded", Emoji: "🩺", Stat: true},
 }
 
 var tutorialSteps = []tutorialStep{

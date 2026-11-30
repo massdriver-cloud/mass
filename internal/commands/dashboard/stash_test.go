@@ -180,8 +180,8 @@ func TestStashFeed(t *testing.T) {
 	if !strings.Contains(out, "stash set Care / Development · app ● down") {
 		t.Errorf("ticker should carry the change:\n%s", out)
 	}
-	if !strings.Contains(out, "md/v1/health ") {
-		t.Errorf("the environment should flash the key:\n%s", out)
+	if !strings.Contains(out, " health") || strings.Contains(out, "md/v1/health") {
+		t.Errorf("the environment should flash what the stat measures, not its key:\n%s", out)
 	}
 	api.stash[0].UpdatedAt = fixedNow().Add(2 * time.Second)
 	m = refreshed(t, m)
