@@ -150,12 +150,12 @@ func FollowEnvironment(ctx context.Context, api FollowAPI, envID string, w io.Wr
 
 		case <-check.C:
 			if f.quiet(ctx) {
-				return f.outcome()
+				return f.failures(false)
 			}
 
 		case <-ctx.Done():
 			if errors.Is(ctx.Err(), context.Canceled) {
-				return nil
+				return f.failures(true)
 			}
 			return ctx.Err()
 		}
@@ -300,13 +300,15 @@ func (f *follower) streamEnded(events *streaming.Stream[types.Event], envID stri
 	if err := events.Err(); err != nil {
 		return fmt.Errorf("environment events for %s: %w", envID, err)
 	}
-	return f.outcome()
+	return f.failures(false)
 }
 
-func (f *follower) outcome() error {
+// failures names every deployment that did not complete. An interrupted
+// follow names only those that already ended badly: the rest keep running.
+func (f *follower) failures(endedOnly bool) error {
 	var failed []string
 	for depID, d := range f.seen {
-		if d.status == string(deployments.StatusCompleted) {
+		if d.status == string(deployments.StatusCompleted) || (endedOnly && !deployments.IsTerminal(d.status)) {
 			continue
 		}
 		name := d.instanceID
