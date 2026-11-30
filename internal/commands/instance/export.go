@@ -146,8 +146,14 @@ func (dsf *DefaultStateFetcher) FetchState(ctx context.Context, stateURL string)
 	if err != nil {
 		return nil, err
 	}
-	if auth := dsf.Client.Config().Credentials.AuthHeaderValue; auth != "" {
-		req.Header.Set("Authorization", auth)
+	// The state backend only accepts Basic id:secret, so personal access tokens,
+	// which the SDK sends as Bearer, must be re-encoded here.
+	creds := dsf.Client.Config().Credentials
+	switch {
+	case creds.ID != "" && creds.Secret != "":
+		req.SetBasicAuth(creds.ID, creds.Secret)
+	case creds.AuthHeaderValue != "":
+		req.Header.Set("Authorization", creds.AuthHeaderValue)
 	}
 
 	resp, err := http.DefaultClient.Do(req)
