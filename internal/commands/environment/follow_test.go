@@ -32,8 +32,10 @@ type stubFollowAPI struct {
 	depGetErr     error
 	// status returned by GetDeployment, keyed by deployment ID.
 	depStatus map[string]string
-	// deployment returned by LatestDeployment, keyed by instance ID.
-	latest map[string]*types.Deployment
+	// deployments returned by DeploymentsSince, keyed by instance ID.
+	created map[string][]types.Deployment
+	// getFailures is how many of the next GetDeployment calls fail.
+	getFailures int
 
 	logs   map[string]string
 	logErr map[string]error
@@ -45,7 +47,7 @@ func newStubFollowAPI() *stubFollowAPI {
 		resumed:       make(chan struct{}, 1),
 		depToInstance: map[string]string{},
 		depStatus:     map[string]string{},
-		latest:        map[string]*types.Deployment{},
+		created:       map[string][]types.Deployment{},
 		logs:          map[string]string{},
 		logErr:        map[string]error{},
 	}
@@ -65,10 +67,16 @@ func (s *stubFollowAPI) StreamEnvironmentEvents(_ context.Context, _ string) (*s
 	return stream, nil
 }
 
-func (s *stubFollowAPI) LatestDeployment(_ context.Context, instanceID string) (*types.Deployment, error) {
+func (s *stubFollowAPI) DeploymentsSince(_ context.Context, instanceID string, since time.Time) ([]types.Deployment, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.latest[instanceID], nil
+	var out []types.Deployment
+	for _, d := range s.created[instanceID] {
+		if !d.CreatedAt.Before(since) {
+			out = append(out, d)
+		}
+	}
+	return out, nil
 }
 
 func (s *stubFollowAPI) setStatus(depID, status string) {
@@ -82,6 +90,10 @@ func (s *stubFollowAPI) GetDeployment(_ context.Context, id string) (*types.Depl
 	defer s.mu.Unlock()
 	if s.depGetErr != nil {
 		return nil, s.depGetErr
+	}
+	if s.getFailures > 0 {
+		s.getFailures--
+		return nil, errors.New("502 Bad Gateway")
 	}
 	return &types.Deployment{
 		ID:       id,
@@ -182,7 +194,7 @@ func (errorAPI) ListInstances(_ context.Context, _ string) ([]types.Instance, er
 func (errorAPI) GetDeployment(_ context.Context, _ string) (*types.Deployment, error) {
 	return &types.Deployment{}, nil
 }
-func (e errorAPI) LatestDeployment(_ context.Context, _ string) (*types.Deployment, error) {
+func (e errorAPI) DeploymentsSince(_ context.Context, _ string, _ time.Time) ([]types.Deployment, error) {
 	return nil, e.err
 }
 func (errorAPI) TailLogs(_ context.Context, _ string, _ io.Writer) error { return nil }
@@ -241,67 +253,81 @@ func shortenQuietWindow(t *testing.T) {
 	t.Cleanup(func() { environment.FollowQuietWindow = 30 * time.Second }) //nolint:reassign // restore default
 }
 
-func TestFollowEnvironment_ReturnsAnErrorWhenADeploymentFails(t *testing.T) {
+func TestFollowEnvironment_Outcomes(t *testing.T) {
 	shortenQuietWindow(t)
 
-	api := newStubFollowAPI()
-	api.instances = []types.Instance{{ID: "ecomm-prod-db"}, {ID: "ecomm-prod-app"}}
-	api.depToInstance["dep-db-1"] = "ecomm-prod-db"
-	api.depToInstance["dep-app-1"] = "ecomm-prod-app"
-	api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-db-1", Status: "FAILED"}}
-	api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-app-1", Status: "COMPLETED"}}
-
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-
-	err := environment.FollowEnvironment(ctx, api, "ecomm-prod", io.Discard)
-	if err == nil || err.Error() != "1 deployment(s) did not complete: ecomm-prod-db FAILED" {
-		t.Errorf("err = %v, want the failed deployment", err)
+	tests := []struct {
+		name string
+		// setup queues events and API state on a stub whose instances are
+		// ecomm-prod-db (dep-db-1) and ecomm-prod-app (dep-app-1).
+		setup   func(api *stubFollowAPI)
+		wantErr string
+		wantOut []string
+	}{
+		{
+			name: "a failed deployment fails the follow",
+			setup: func(api *stubFollowAPI) {
+				api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-db-1", Status: "FAILED"}}
+				api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-app-1", Status: "COMPLETED"}}
+			},
+			wantErr: "1 deployment(s) did not complete: ecomm-prod-db FAILED",
+		},
+		{
+			name: "after a resume, deployments that changed or started during the gap are read back",
+			setup: func(api *stubFollowAPI) {
+				api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-db-1", Status: "RUNNING"}}
+				api.setStatus("dep-db-1", "COMPLETED")
+				api.setStatus("dep-app-1", "COMPLETED")
+				api.created["ecomm-prod-app"] = []types.Deployment{
+					{ID: "dep-app-1", Status: "COMPLETED", CreatedAt: time.Now().Add(time.Minute)},
+					{ID: "dep-app-0", Status: "COMPLETED", CreatedAt: time.Now().Add(-time.Hour)},
+				}
+				api.resumed <- struct{}{}
+			},
+			wantOut: []string{"[ecomm-prod-app] app ready\n"},
+		},
+		{
+			name: "a deployment that went quiet is read back",
+			setup: func(api *stubFollowAPI) {
+				api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-db-1", Status: "RUNNING"}}
+				api.setStatus("dep-db-1", "COMPLETED")
+			},
+		},
+		{
+			name: "a failed read of a new deployment is retried",
+			setup: func(api *stubFollowAPI) {
+				api.getFailures = 1
+				api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-app-1", Status: "RUNNING"}}
+				api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-app-1", Status: "COMPLETED"}}
+			},
+			wantOut: []string{"[ecomm-prod-app] app ready\n"},
+		},
 	}
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			api := newStubFollowAPI()
+			api.instances = []types.Instance{{ID: "ecomm-prod-db"}, {ID: "ecomm-prod-app"}}
+			api.depToInstance["dep-db-1"] = "ecomm-prod-db"
+			api.depToInstance["dep-app-1"] = "ecomm-prod-app"
+			api.logs["dep-app-1"] = "app ready\n"
+			tt.setup(api)
 
-func TestFollowEnvironment_CatchesUpAfterTheStreamResumes(t *testing.T) {
-	shortenQuietWindow(t)
+			var buf bytes.Buffer
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
 
-	api := newStubFollowAPI()
-	api.instances = []types.Instance{{ID: "ecomm-prod-db"}, {ID: "ecomm-prod-app"}}
-	api.depToInstance["dep-db-1"] = "ecomm-prod-db"
-	api.depToInstance["dep-app-1"] = "ecomm-prod-app"
-	api.logs["dep-app-1"] = "app ready\n"
-	api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-db-1", Status: "RUNNING"}}
-
-	// While the stream was down, the db deployment finished and the app
-	// deployment started and finished.
-	api.setStatus("dep-db-1", "COMPLETED")
-	api.setStatus("dep-app-1", "COMPLETED")
-	api.latest["ecomm-prod-app"] = &types.Deployment{ID: "dep-app-1", Status: "COMPLETED", CreatedAt: time.Now().Add(time.Minute)}
-	api.resumed <- struct{}{}
-
-	var buf bytes.Buffer
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-
-	if err := environment.FollowEnvironment(ctx, api, "ecomm-prod", &buf); err != nil {
-		t.Fatalf("FollowEnvironment: %v", err)
-	}
-	if !strings.Contains(buf.String(), "[ecomm-prod-app] app ready\n") {
-		t.Errorf("missing the app deployment's logs in output:\n%s", buf.String())
-	}
-}
-
-func TestFollowEnvironment_ChecksADeploymentThatWentQuiet(t *testing.T) {
-	shortenQuietWindow(t)
-
-	api := newStubFollowAPI()
-	api.instances = []types.Instance{{ID: "ecomm-prod-db"}}
-	api.depToInstance["dep-db-1"] = "ecomm-prod-db"
-	api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-db-1", Status: "RUNNING"}}
-	api.setStatus("dep-db-1", "COMPLETED")
-
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-
-	if err := environment.FollowEnvironment(ctx, api, "ecomm-prod", io.Discard); err != nil {
-		t.Fatalf("FollowEnvironment: %v", err)
+			err := environment.FollowEnvironment(ctx, api, "ecomm-prod", &buf)
+			if tt.wantErr == "" && err != nil {
+				t.Fatalf("FollowEnvironment: %v", err)
+			}
+			if tt.wantErr != "" && (err == nil || err.Error() != tt.wantErr) {
+				t.Fatalf("err = %v, want %q", err, tt.wantErr)
+			}
+			for _, want := range tt.wantOut {
+				if !strings.Contains(buf.String(), want) {
+					t.Errorf("missing %q in output:\n%s", want, buf.String())
+				}
+			}
+		})
 	}
 }

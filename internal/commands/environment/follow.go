@@ -36,9 +36,9 @@ type FollowAPI interface {
 	ListInstances(ctx context.Context, environmentID string) ([]types.Instance, error)
 	StreamEnvironmentEvents(ctx context.Context, environmentID string) (*streaming.Stream[types.Event], error)
 	GetDeployment(ctx context.Context, id string) (*types.Deployment, error)
-	// LatestDeployment returns the instance's most recently created
-	// deployment, or nil when it has none.
-	LatestDeployment(ctx context.Context, instanceID string) (*types.Deployment, error)
+	// DeploymentsSince returns the instance's deployments created at or
+	// after since.
+	DeploymentsSince(ctx context.Context, instanceID string, since time.Time) ([]types.Deployment, error)
 	TailLogs(ctx context.Context, deploymentID string, w io.Writer) error
 }
 
@@ -59,17 +59,23 @@ func (s sdkFollowAPI) GetDeployment(ctx context.Context, id string) (*types.Depl
 	return s.c.Deployments.Get(ctx, id)
 }
 
-func (s sdkFollowAPI) LatestDeployment(ctx context.Context, instanceID string) (*types.Deployment, error) {
-	page, err := s.c.Deployments.ListPage(ctx, deployments.ListInput{
+func (s sdkFollowAPI) DeploymentsSince(ctx context.Context, instanceID string, since time.Time) ([]types.Deployment, error) {
+	var out []types.Deployment
+	for dep, err := range s.c.Deployments.Iter(ctx, deployments.ListInput{
 		InstanceID: instanceID,
 		SortBy:     deployments.SortByCreatedAt,
 		SortOrder:  deployments.SortDesc,
-		PageSize:   1,
-	})
-	if err != nil || len(page.Items) == 0 {
-		return nil, err
+		PageSize:   10,
+	}) {
+		if err != nil {
+			return nil, err
+		}
+		if dep.CreatedAt.Before(since) {
+			break
+		}
+		out = append(out, dep)
 	}
-	return &page.Items[0], nil
+	return out, nil
 }
 
 func (s sdkFollowAPI) TailLogs(ctx context.Context, deploymentID string, w io.Writer) error {
@@ -156,14 +162,14 @@ func FollowEnvironment(ctx context.Context, api FollowAPI, envID string, w io.Wr
 	}
 }
 
-// followed is a deployment the watcher has seen.
 type followed struct {
 	instanceID string
 	status     string
+	tailing    bool
 }
 
-// follower holds the watcher's view of the rollout. Only FollowEnvironment's
-// loop touches it; the tail goroutines only write to the sink.
+// Only FollowEnvironment's loop touches a follower; the tail goroutines
+// only write to the sink.
 type follower struct {
 	api          FollowAPI
 	insts        []types.Instance
@@ -175,9 +181,6 @@ type follower struct {
 	tails        sync.WaitGroup
 }
 
-// quiet reports whether the rollout is done: no active deployments and
-// nothing new for [FollowQuietWindow]. Active deployments that have been
-// quiet that long are read from the API in case their last event was lost.
 func (f *follower) quiet(ctx context.Context) bool {
 	if time.Since(f.lastActivity) < FollowQuietWindow {
 		return false
@@ -185,45 +188,26 @@ func (f *follower) quiet(ctx context.Context) bool {
 	if len(f.active) == 0 {
 		return true
 	}
+	// An active deployment this quiet may have lost its last event.
 	f.resync(ctx)
 	return false
 }
 
-// handle kicks off a tail goroutine the first time we see a deployment
-// and tracks whether it's still active. A deployment that arrives
-// already-terminal still gets its logs streamed — TailLogs surfaces the
-// historical batch and returns cleanly when the deployment is past
-// terminal.
-//
-// A tail that fails prints one line under its instance's prefix and does
-// not stop the follow: the other deployments in the rollout keep their
-// tails.
 func (f *follower) handle(ctx context.Context, d *types.Deployment) {
 	depID := d.ID
 	if depID == "" {
 		return
 	}
 
-	entry, taken := f.seen[depID]
-	if !taken {
-		// Need the instance id to label this deployment's log lines.
-		// The event payload trims it for bandwidth; one round-trip per
-		// new deployment is cheap.
-		dep, getErr := f.api.GetDeployment(ctx, depID)
-		if getErr != nil || dep.Instance == nil {
-			f.seen[depID] = followed{status: d.Status}
-			return
+	entry := f.seen[depID]
+	if !entry.tailing {
+		// The event payload has no instance id to label the log lines.
+		// A failed read is retried on the next event or resync.
+		if dep, getErr := f.api.GetDeployment(ctx, depID); getErr == nil && dep.Instance != nil {
+			entry.instanceID = dep.Instance.ID
+			entry.tailing = true
+			f.tail(ctx, depID, dep.Instance.ID)
 		}
-		entry.instanceID = dep.Instance.ID
-		prefixWriter := f.sink.For(dep.Instance.ID)
-
-		f.tails.Add(1)
-		go func() {
-			defer f.tails.Done()
-			if tailErr := f.api.TailLogs(ctx, depID, prefixWriter); tailErr != nil && ctx.Err() == nil {
-				fmt.Fprintf(prefixWriter, "stopped following deployment %s: %v\n", depID, tailErr)
-			}
-		}()
 	}
 	entry.status = d.Status
 	f.seen[depID] = entry
@@ -235,10 +219,23 @@ func (f *follower) handle(ctx context.Context, d *types.Deployment) {
 	}
 }
 
-// resync reads from the API what the event stream may have missed: the
-// status of each active deployment, and any deployment created since the
-// watcher started that it has not seen. A failed read leaves that
-// deployment as it was, to be read again on the next resync.
+// tail streams the deployment's logs, even when it has already finished.
+// A tail that fails prints one line and leaves the other tails running.
+func (f *follower) tail(ctx context.Context, depID, instanceID string) {
+	prefixWriter := f.sink.For(instanceID)
+	f.tails.Add(1)
+	go func() {
+		defer f.tails.Done()
+		if tailErr := f.api.TailLogs(ctx, depID, prefixWriter); tailErr != nil && ctx.Err() == nil {
+			fmt.Fprintf(prefixWriter, "stopped following deployment %s: %v\n", depID, tailErr)
+		}
+	}()
+}
+
+// createdSkew widens the window for deployments created since the follow
+// started, since the server's clock and ours can disagree.
+const createdSkew = 10 * time.Second
+
 func (f *follower) resync(ctx context.Context) {
 	f.lastActivity = time.Now()
 	for depID := range f.active {
@@ -247,18 +244,18 @@ func (f *follower) resync(ctx context.Context) {
 		}
 	}
 	for _, inst := range f.insts {
-		dep, err := f.api.LatestDeployment(ctx, inst.ID)
-		if err != nil || dep == nil || dep.CreatedAt.Before(f.started) {
+		deps, err := f.api.DeploymentsSince(ctx, inst.ID, f.started.Add(-createdSkew))
+		if err != nil {
 			continue
 		}
-		if _, taken := f.seen[dep.ID]; !taken {
-			f.handle(ctx, dep)
+		for i := range deps {
+			if _, taken := f.seen[deps[i].ID]; !taken {
+				f.handle(ctx, &deps[i])
+			}
 		}
 	}
 }
 
-// streamEnded returns the event stream's error, or the rollout's outcome
-// when the server ended the stream.
 func (f *follower) streamEnded(events *streaming.Stream[types.Event], envID string) error {
 	if err := events.Err(); err != nil {
 		return fmt.Errorf("environment events for %s: %w", envID, err)
@@ -266,8 +263,6 @@ func (f *follower) streamEnded(events *streaming.Stream[types.Event], envID stri
 	return f.outcome()
 }
 
-// outcome reports every followed deployment that ended in a status other
-// than COMPLETED.
 func (f *follower) outcome() error {
 	var failed []string
 	for depID, d := range f.seen {
