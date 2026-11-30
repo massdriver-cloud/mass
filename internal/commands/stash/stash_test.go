@@ -364,3 +364,19 @@ func TestRunList(t *testing.T) {
 		t.Errorf("listed %s, want component:api-db", api.lists[0])
 	}
 }
+
+func TestUnsupportedOutputCallsNoAPI(t *testing.T) {
+	api := &fakeAPI{environments: map[string]bool{"api-db": true}}
+
+	err := stash.RunGet(t.Context(), api, "api-db.db/hostname", "yaml", &bytes.Buffer{})
+	if err == nil || err.Error() != "unsupported output format: yaml" {
+		t.Fatalf("RunGet err = %v, want unsupported output format: yaml", err)
+	}
+	err = stash.RunList(t.Context(), api, "api-db", "yaml", os.Stdout)
+	if err == nil || err.Error() != "unsupported output format: yaml" {
+		t.Fatalf("RunList err = %v, want unsupported output format: yaml", err)
+	}
+	if len(api.gets) != 0 || len(api.lists) != 0 {
+		t.Errorf("gets = %v, lists = %v, want no API calls", api.gets, api.lists)
+	}
+}

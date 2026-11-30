@@ -1,6 +1,6 @@
 # Manage the Stash
 
-The stash keeps small values about your infrastructure next to the project, environment, component, instance, or deployment they describe. People, the Massdriver UI, automations, and later deployment steps can all read them.
+Every project, environment, component, instance, and deployment has a stash of key and value entries. Deployment steps, CI jobs, scripts, and automations write to it. Later steps read the values back, and the Massdriver UI shows them as canvas widgets, deployment results, and metadata.
 
 Stash is an alpha API. It can change or be removed at any time, without notice.
 

@@ -14,7 +14,7 @@ import (
 func newCmdAlphaStash() *cobra.Command {
 	stashCmd := &cobra.Command{
 		Use:   "stash",
-		Short: "Store and read small values in a project, environment, component, instance, or deployment",
+		Short: "Share values between deployments, scripts, and the Massdriver UI",
 		Long:  helpdocs.MustRender("alpha/stash"),
 	}
 

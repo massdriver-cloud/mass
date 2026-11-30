@@ -155,6 +155,9 @@ func resolveAddress(ctx context.Context, api API, address string) (sdkstash.Scop
 // RunGet prints an entry's value exactly as stored, so `$(mass alpha stash get ...)`
 // captures it. With output "json" it prints the whole entry.
 func RunGet(ctx context.Context, api API, address, output string, out io.Writer) error {
+	if output != "text" && output != "json" {
+		return fmt.Errorf("unsupported output format: %s", output)
+	}
 	scope, key, err := resolveAddress(ctx, api, address)
 	if err != nil {
 		return err
@@ -260,6 +263,9 @@ const timeFormat = "2006-01-02 15:04:05"
 
 // RunList lists the entries in one scope.
 func RunList(ctx context.Context, api API, ref, output string, out *os.File) error {
+	if output != "table" && output != "json" {
+		return fmt.Errorf("unsupported output format: %s", output)
+	}
 	scope, err := ResolveScope(ctx, api, ref)
 	if err != nil {
 		return err

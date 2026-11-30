@@ -30,4 +30,4 @@ Commands for features in alpha. They can change or be removed at any time, witho
 ### SEE ALSO
 
 * [mass](/cli/commands/mass)	 - Massdriver Cloud CLI
-* [mass alpha stash](/cli/commands/mass_alpha_stash)	 - Store and read small values in a project, environment, component, instance, or deployment
+* [mass alpha stash](/cli/commands/mass_alpha_stash)	 - Share values between deployments, scripts, and the Massdriver UI

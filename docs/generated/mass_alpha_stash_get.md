@@ -73,4 +73,4 @@ mass alpha stash get <scope>.<key> [flags]
 
 ### SEE ALSO
 
-* [mass alpha stash](/cli/commands/mass_alpha_stash)	 - Store and read small values in a project, environment, component, instance, or deployment
+* [mass alpha stash](/cli/commands/mass_alpha_stash)	 - Share values between deployments, scripts, and the Massdriver UI
