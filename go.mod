@@ -16,7 +16,7 @@ require (
 	github.com/itchyny/gojq v0.12.19
 	github.com/manifoldco/promptui v0.9.0
 	github.com/massdriver-cloud/airlock v0.0.10
-	github.com/massdriver-cloud/massdriver-sdk-go v0.7.1-0.20261130082023-7097196b3840
+	github.com/massdriver-cloud/massdriver-sdk-go v0.7.1-0.20261130083056-c6b034609f92
 	github.com/mattn/go-runewidth v0.0.31
 	github.com/muesli/termenv v0.16.0
 	github.com/opencontainers/image-spec v1.1.1

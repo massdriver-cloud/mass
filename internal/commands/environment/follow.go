@@ -203,7 +203,7 @@ func (f *follower) handle(ctx context.Context, d *types.Deployment) {
 	if !entry.tailing {
 		// The event payload has no instance id to label the log lines.
 		// A failed read is retried on the next event or resync.
-		if dep, getErr := f.api.GetDeployment(ctx, depID); getErr == nil && dep.Instance != nil {
+		if dep := f.read(ctx, depID); dep != nil && dep.Instance != nil {
 			entry.instanceID = dep.Instance.ID
 			entry.tailing = true
 			f.tail(ctx, depID, dep.Instance.ID)
@@ -219,6 +219,29 @@ func (f *follower) handle(ctx context.Context, d *types.Deployment) {
 	}
 }
 
+// read retries briefly, since a read can fail while the API restarts and a
+// finished deployment gets no further event to retry it.
+func (f *follower) read(ctx context.Context, depID string) *types.Deployment {
+	for attempt := range readAttempts {
+		if dep, err := f.api.GetDeployment(ctx, depID); err == nil {
+			return dep
+		}
+		if attempt < readAttempts-1 {
+			select {
+			case <-time.After(FollowReadRetry):
+			case <-ctx.Done():
+				return nil
+			}
+		}
+	}
+	return nil
+}
+
+const readAttempts = 3
+
+// FollowReadRetry is the wait between attempts to read a deployment.
+var FollowReadRetry = time.Second
+
 // tail streams the deployment's logs, even when it has already finished.
 // A tail that fails prints one line and leaves the other tails running.
 func (f *follower) tail(ctx context.Context, depID, instanceID string) {
@@ -233,12 +256,16 @@ func (f *follower) tail(ctx context.Context, depID, instanceID string) {
 }
 
 // createdSkew widens the window for deployments created since the follow
-// started, since the server's clock and ours can disagree.
+// started, since the server's clock and ours can disagree. A deployment
+// from just before the follow can fall inside it; that is accepted.
 const createdSkew = 10 * time.Second
 
 func (f *follower) resync(ctx context.Context) {
 	f.lastActivity = time.Now()
-	for depID := range f.active {
+	for depID, entry := range f.seen {
+		if _, isActive := f.active[depID]; !isActive && entry.tailing {
+			continue
+		}
 		if dep, err := f.api.GetDeployment(ctx, depID); err == nil {
 			f.handle(ctx, dep)
 		}

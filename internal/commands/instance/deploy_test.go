@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"reflect"
 	"strings"
@@ -32,6 +33,8 @@ type fakeDeployAPI struct {
 
 	finalDeployment  *types.Deployment
 	getDeploymentErr error
+	// getFailures is how many of the next GetDeployment calls fail.
+	getFailures int
 
 	tailErr error
 }
@@ -70,6 +73,10 @@ func (f *fakeDeployAPI) ProposeDeployment(_ context.Context, instanceID string, 
 func (f *fakeDeployAPI) GetDeployment(_ context.Context, _ string) (*types.Deployment, error) {
 	if f.getDeploymentErr != nil {
 		return nil, f.getDeploymentErr
+	}
+	if f.getFailures > 0 {
+		f.getFailures--
+		return nil, errors.New("502 Bad Gateway")
 	}
 	return f.finalDeployment, nil
 }
@@ -309,13 +316,20 @@ func TestRunDeployFailsWhenDeploymentFails(t *testing.T) {
 func TestRunDeployPollsWhenTheLogTailFails(t *testing.T) {
 	instance.DeploymentStatusSleep = 0 //nolint:reassign // intentionally overriding sleep duration in tests
 
-	for status, wantErr := range map[string]string{
-		"COMPLETED": "",
-		"FAILED":    "deployment dep-1 in status FAILED",
+	for _, tc := range []struct {
+		status      string
+		getFailures int
+		wantErr     string
+	}{
+		{status: "COMPLETED"},
+		{status: "FAILED", wantErr: "deployment dep-1 in status FAILED"},
+		{status: "COMPLETED", getFailures: 2},
 	} {
-		t.Run(status, func(t *testing.T) {
+		status, wantErr := tc.status, tc.wantErr
+		t.Run(fmt.Sprintf("%s after %d failed reads", status, tc.getFailures), func(t *testing.T) {
 			api := newDeployFake(map[string]any{"size": "small"}, status)
 			api.tailErr = errors.New("absinthe socket closed")
+			api.getFailures = tc.getFailures
 
 			dep, err := instance.RunDeploy(t.Context(), api, "ecomm-prod-cache", instance.DeployOptions{LogWriter: io.Discard})
 			if wantErr == "" && err != nil {

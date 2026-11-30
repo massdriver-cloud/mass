@@ -196,6 +196,7 @@ func interpolateParams(params map[string]any, warnings io.Writer) (map[string]an
 // deployment finishes or ctx ends.
 func waitForDeployment(ctx context.Context, api DeployAPI, id string, timeout time.Duration) (*types.Deployment, error) {
 	deadline := time.Now().Add(timeout)
+	failures := 0
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -203,8 +204,17 @@ func waitForDeployment(ctx context.Context, api DeployAPI, id string, timeout ti
 
 		deployment, err := api.GetDeployment(ctx, id)
 		if err != nil {
-			return nil, err
+			// The API may be restarting, which is often why polling began.
+			failures++
+			if failures >= maxPollFailures {
+				return nil, err
+			}
+			if sleepErr := sleepCtx(ctx, DeploymentStatusSleep); sleepErr != nil {
+				return nil, sleepErr
+			}
+			continue
 		}
+		failures = 0
 
 		fmt.Printf("Checking deployment status for %s: %s\n", id, deployment.Status)
 
@@ -216,11 +226,22 @@ func waitForDeployment(ctx context.Context, api DeployAPI, id string, timeout ti
 			return nil, fmt.Errorf("timed out waiting for deployment %s", id)
 		}
 
-		select {
-		case <-time.After(DeploymentStatusSleep):
-		case <-ctx.Done():
-			return nil, ctx.Err()
+		if sleepErr := sleepCtx(ctx, DeploymentStatusSleep); sleepErr != nil {
+			return nil, sleepErr
 		}
+	}
+}
+
+// maxPollFailures is how many status reads in a row may fail before
+// waitForDeployment gives up: a minute at the default interval.
+const maxPollFailures = 6
+
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	select {
+	case <-time.After(d):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
@@ -251,7 +272,7 @@ func waitForDeploymentWithLogs(ctx context.Context, api DeployAPI, id string, w 
 	// the polling path.
 	final, getErr := api.GetDeployment(ctx, id)
 	if getErr != nil {
-		return nil, getErr
+		return waitForDeployment(ctx, api, id, 0)
 	}
 	fmt.Fprintf(w, "\n%s after %ds\n", final.Status, final.ElapsedTime)
 	if _, done, terminalErr := terminalOutcome(final); done {

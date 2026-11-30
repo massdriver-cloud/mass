@@ -249,6 +249,8 @@ func TestFollowEnvironment_KeepsFollowingWhenOneTailFails(t *testing.T) {
 
 func shortenQuietWindow(t *testing.T) {
 	t.Helper()
+	environment.FollowReadRetry = time.Millisecond                         //nolint:reassign // intentionally shortened in tests
+	t.Cleanup(func() { environment.FollowReadRetry = time.Second })        //nolint:reassign // restore default
 	environment.FollowQuietWindow = 100 * time.Millisecond                 //nolint:reassign // intentionally shortened in tests
 	t.Cleanup(func() { environment.FollowQuietWindow = 30 * time.Second }) //nolint:reassign // restore default
 }
@@ -296,8 +298,16 @@ func TestFollowEnvironment_Outcomes(t *testing.T) {
 		{
 			name: "a failed read of a new deployment is retried",
 			setup: func(api *stubFollowAPI) {
-				api.getFailures = 1
+				api.getFailures = 3
 				api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-app-1", Status: "RUNNING"}}
+				api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-app-1", Status: "COMPLETED"}}
+			},
+			wantOut: []string{"[ecomm-prod-app] app ready\n"},
+		},
+		{
+			name: "a failed read of a finished deployment is retried",
+			setup: func(api *stubFollowAPI) {
+				api.getFailures = 2
 				api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-app-1", Status: "COMPLETED"}}
 			},
 			wantOut: []string{"[ecomm-prod-app] app ready\n"},
