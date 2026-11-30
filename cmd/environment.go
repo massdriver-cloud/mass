@@ -545,7 +545,7 @@ func runEnvironmentPreview(cmd *cobra.Command, args []string) error {
 
 	cmd.SilenceUsage = true
 
-	config, configErr := environment.LoadPreviewConfig(configPath)
+	config, configErr := environment.LoadPreviewConfig(configPath, os.Stderr)
 	if configErr != nil {
 		return configErr
 	}

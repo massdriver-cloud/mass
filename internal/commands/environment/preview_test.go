@@ -1,8 +1,10 @@
 package environment_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -135,7 +137,7 @@ func (f *stubPreviewAPI) DeployEnvironment(_ context.Context, id string) (*types
 func TestLoadPreviewConfig_ParsesAllFields(t *testing.T) {
 	path := writeConfig(t, sampleConfig)
 
-	cfg, err := environment.LoadPreviewConfig(path)
+	cfg, err := environment.LoadPreviewConfig(path, io.Discard)
 	if err != nil {
 		t.Fatalf("LoadPreviewConfig: %v", err)
 	}
@@ -195,7 +197,7 @@ func TestLoadPreviewConfig_RejectsUnknownKeys(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := environment.LoadPreviewConfig(writeConfig(t, tt.body))
+			_, err := environment.LoadPreviewConfig(writeConfig(t, tt.body), io.Discard)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("expected unknown-key error mentioning %q, got %v", tt.want, err)
 			}
@@ -206,7 +208,7 @@ func TestLoadPreviewConfig_RejectsUnknownKeys(t *testing.T) {
 func TestLoadPreviewConfig_RejectsMissingProject(t *testing.T) {
 	path := writeConfig(t, "baseEnvironment: production\n")
 
-	cfg, err := environment.LoadPreviewConfig(path)
+	cfg, err := environment.LoadPreviewConfig(path, io.Discard)
 	if err != nil {
 		t.Fatalf("LoadPreviewConfig: %v", err)
 	}
@@ -219,7 +221,7 @@ func TestLoadPreviewConfig_RejectsMissingProject(t *testing.T) {
 
 func TestRunPreview_HappyPath(t *testing.T) {
 	path := writeConfig(t, sampleConfig)
-	cfg, err := environment.LoadPreviewConfig(path)
+	cfg, err := environment.LoadPreviewConfig(path, io.Discard)
 	if err != nil {
 		t.Fatalf("LoadPreviewConfig: %v", err)
 	}
@@ -282,7 +284,7 @@ func TestRunPreview_RemoteReferenceValidation(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg, err := environment.LoadPreviewConfig(writeConfig(t, tt.body))
+			cfg, err := environment.LoadPreviewConfig(writeConfig(t, tt.body), io.Discard)
 			if err != nil {
 				t.Fatalf("LoadPreviewConfig: %v", err)
 			}
@@ -299,7 +301,7 @@ func TestRunPreview_RemoteReferenceValidation(t *testing.T) {
 }
 
 func TestRunPreview_PropagatesRemoteReferenceFailure(t *testing.T) {
-	cfg, err := environment.LoadPreviewConfig(writeConfig(t, sampleConfig))
+	cfg, err := environment.LoadPreviewConfig(writeConfig(t, sampleConfig), io.Discard)
 	if err != nil {
 		t.Fatalf("LoadPreviewConfig: %v", err)
 	}
@@ -316,7 +318,7 @@ func TestRunPreview_PropagatesRemoteReferenceFailure(t *testing.T) {
 
 func TestRunPreview_PropagatesForkFailure(t *testing.T) {
 	path := writeConfig(t, sampleConfig)
-	cfg, _ := environment.LoadPreviewConfig(path)
+	cfg, _ := environment.LoadPreviewConfig(path, io.Discard)
 
 	api := &stubPreviewAPI{forkErr: errors.New("parent immutable")}
 	_, runErr := environment.RunPreview(t.Context(), api, cfg, environment.PreviewOptions{ID: "pr1"})
@@ -340,7 +342,7 @@ instances:
     params:
       host: "chatty-pr-${GITHUB_PR}.example.com"
 `
-	cfg, err := environment.LoadPreviewConfig(writeConfig(t, body))
+	cfg, err := environment.LoadPreviewConfig(writeConfig(t, body), io.Discard)
 	if err != nil {
 		t.Fatalf("LoadPreviewConfig: %v", err)
 	}
@@ -353,6 +355,40 @@ instances:
 	}
 }
 
+func TestLoadPreviewConfig_LeavesUnsetVarsAndWarns(t *testing.T) {
+	t.Setenv("GITHUB_PR", "42")
+	body := `
+project: demo
+baseEnvironment: production
+instances:
+  chatsvc:
+    params:
+      host: "chatty-pr-${GITHUB_PR}.example.com"
+      filter: "select(.status == $status) | {action: ${action}}"
+      price: "$$5"
+`
+	var warnings bytes.Buffer
+	cfg, err := environment.LoadPreviewConfig(writeConfig(t, body), &warnings)
+	if err != nil {
+		t.Fatalf("LoadPreviewConfig: %v", err)
+	}
+
+	params := cfg.Instances["chatsvc"].Params
+	tests := map[string]string{
+		"host":   "chatty-pr-42.example.com",
+		"filter": "select(.status == $status) | {action: ${action}}",
+		"price":  "$5",
+	}
+	for key, want := range tests {
+		if params[key] != want {
+			t.Errorf("%s = %q, want %q", key, params[key], want)
+		}
+	}
+	if !strings.Contains(warnings.String(), "$action, $status") {
+		t.Errorf("warning %q does not name $action, $status", warnings.String())
+	}
+}
+
 func TestRunPreview_AttributesFlowIntoFork(t *testing.T) {
 	t.Setenv("GITHUB_PR", "42")
 	path := writeConfig(t, `
@@ -362,7 +398,7 @@ attributes:
   data_classification: pii
   pr: "${GITHUB_PR}"
 `)
-	cfg, _ := environment.LoadPreviewConfig(path)
+	cfg, _ := environment.LoadPreviewConfig(path, io.Discard)
 
 	api := &stubPreviewAPI{}
 	if _, runErr := environment.RunPreview(t.Context(), api, cfg, environment.PreviewOptions{ID: "pr42"}); runErr != nil {
@@ -383,7 +419,7 @@ baseEnvironment: production
 attributes:
   region: us-east-1
 `)
-	cfg, _ := environment.LoadPreviewConfig(path)
+	cfg, _ := environment.LoadPreviewConfig(path, io.Discard)
 
 	api := &stubPreviewAPI{}
 	if _, runErr := environment.RunPreview(t.Context(), api, cfg, environment.PreviewOptions{

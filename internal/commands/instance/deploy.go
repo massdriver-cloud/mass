@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/itchyny/gojq"
+	"github.com/massdriver-cloud/mass/internal/envsubst"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/deployments"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/types"
@@ -76,6 +77,9 @@ type DeployOptions struct {
 	// streaming via the GraphQL subscriptions API. The status-polling chatter
 	// is suppressed; only log lines and the final outcome are written.
 	LogWriter io.Writer
+	// Warnings receives a notice naming any `$VAR` or `${VAR}` in Params with no matching
+	// environment variable. Nil discards it.
+	Warnings io.Writer
 }
 
 // RunDeploy creates a new deployment for the named instance and polls until it
@@ -88,7 +92,7 @@ func RunDeploy(ctx context.Context, api DeployAPI, name string, opts DeployOptio
 		return nil, err
 	}
 
-	params, err := resolveDeployParams(inst, opts.Params, opts.PatchQueries)
+	params, err := resolveDeployParams(inst, opts.Params, opts.PatchQueries, opts.Warnings)
 	if err != nil {
 		return nil, err
 	}
@@ -123,11 +127,11 @@ func RunDeploy(ctx context.Context, api DeployAPI, name string, opts DeployOptio
 	return waitForDeployment(ctx, api, deployment.ID, DeploymentTimeout)
 }
 
-func resolveDeployParams(inst *types.Instance, params map[string]any, patchQueries []string) (map[string]any, error) {
+func resolveDeployParams(inst *types.Instance, params map[string]any, patchQueries []string, warnings io.Writer) (map[string]any, error) {
 	var result map[string]any
 	if params != nil {
-		interpolated := map[string]any{}
-		if err := interpolateParams(params, &interpolated); err != nil {
+		interpolated, err := interpolateParams(params, warnings)
+		if err != nil {
 			return nil, err
 		}
 		result = interpolated
@@ -164,15 +168,26 @@ func resolveDeployParams(inst *types.Instance, params map[string]any, patchQueri
 	return result, nil
 }
 
-func interpolateParams(params map[string]any, interpolatedParams *map[string]any) error {
-	templateData, err := json.Marshal(params)
+func interpolateParams(params map[string]any, warnings io.Writer) (map[string]any, error) {
+	// Round-trip through JSON so params from TOML or tfvars arrive as the
+	// map[string]any / []any shapes the expander walks.
+	data, err := json.Marshal(params)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	var normalized map[string]any
+	if err = json.Unmarshal(data, &normalized); err != nil {
+		return nil, err
 	}
 
-	config := os.ExpandEnv(string(templateData))
+	expanded, missing := envsubst.ExpandEnvValue(normalized)
+	envsubst.WarnMissing(warnings, "params", missing)
 
-	return json.Unmarshal([]byte(config), interpolatedParams)
+	result, ok := expanded.(map[string]any)
+	if !ok {
+		return nil, errors.New("failed to cast params")
+	}
+	return result, nil
 }
 
 // waitForDeployment polls the deployment until it reaches a terminal state,

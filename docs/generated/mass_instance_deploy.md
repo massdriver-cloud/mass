@@ -28,13 +28,19 @@ Redeploy with the same configuration as the last deployment:
 mass instance deploy ecomm-prod-vpc
 ```
 
-Deploy with a new full configuration. Files support bash interpolation.
+Deploy with a new full configuration.
 
 ```shell
 mass instance deploy ecomm-prod-vpc --params=params.json
 mass instance deploy ecomm-prod-vpc --params=params.tfvars
 mass instance deploy ecomm-prod-vpc --params=params.yaml
 mass instance deploy ecomm-prod-vpc --params=params.toml
+```
+
+`$VAR` and `${VAR}` in params are replaced with environment variables that are set. A reference to a variable that is not set stays as written, and the CLI prints a warning naming it. Write `$$` for a literal `$`, for example in a jq program:
+
+```json
+{"region": "${AWS_REGION}", "filter": "select(.status == $$status)"}
 ```
 
 Deploy with configuration read from STDIN:
@@ -80,7 +86,7 @@ mass instance deploy <project>-<env>-<manifest> [flags]
   -f, --follow              Stream the deployment's logs to stdout until it completes
   -h, --help                help for deploy
   -m, --message string      Add a message when deploying
-  -p, --params string       Path to params json, tfvars or yaml file. Use '-' to read from stdin. When provided, the full configuration is replaced. Supports bash interpolation.
+  -p, --params string       Path to params json, tfvars or yaml file. Use '-' to read from stdin. When provided, the full configuration is replaced. $VAR and ${VAR} expand from the environment when set; $$ is a literal $.
   -P, --patch stringArray   Patch the last deployed configuration using a JQ expression. Can be specified multiple times.
       --plan                Run a dry-run plan (preview changes) instead of provisioning
       --propose             Create the deployment in PROPOSED status, awaiting approval before it runs

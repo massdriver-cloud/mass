@@ -75,7 +75,7 @@ func NewCmdInstance() *cobra.Command {
 	}
 	instanceDestroyCmd.Flags().StringP("message", "m", "", "Add a message when decommissioning")
 	instanceDestroyCmd.Flags().BoolP("force", "f", false, "Skip confirmation prompt")
-	instanceDestroyCmd.Flags().StringP("params", "p", "", "Path to params json, tfvars or yaml file. Use '-' to read from stdin. When provided, the full configuration is replaced. Supports bash interpolation.")
+	instanceDestroyCmd.Flags().StringP("params", "p", "", "Path to params json, tfvars or yaml file. Use '-' to read from stdin. When provided, the full configuration is replaced. $VAR and ${VAR} expand from the environment when set; $$ is a literal $.")
 	instanceDestroyCmd.Flags().StringArrayP("patch", "P", []string{}, "Patch the last deployed configuration using a JQ expression. Can be specified multiple times.")
 	instanceDestroyCmd.Flags().Bool("follow", false, "Stream the deployment's logs to stdout until it completes")
 	instanceDestroyCmd.MarkFlagsMutuallyExclusive("params", "patch")
@@ -166,7 +166,7 @@ func newInstanceDeployCmd() *cobra.Command {
 		RunE:  runInstanceDeploy,
 	}
 	c.Flags().StringP("message", "m", "", "Add a message when deploying")
-	c.Flags().StringP("params", "p", "", "Path to params json, tfvars or yaml file. Use '-' to read from stdin. When provided, the full configuration is replaced. Supports bash interpolation.")
+	c.Flags().StringP("params", "p", "", "Path to params json, tfvars or yaml file. Use '-' to read from stdin. When provided, the full configuration is replaced. $VAR and ${VAR} expand from the environment when set; $$ is a literal $.")
 	c.Flags().StringArrayP("patch", "P", []string{}, "Patch the last deployed configuration using a JQ expression. Can be specified multiple times.")
 	c.Flags().Bool("plan", false, "Run a dry-run plan (preview changes) instead of provisioning")
 	c.Flags().Bool("propose", false, "Create the deployment in PROPOSED status, awaiting approval before it runs")
@@ -343,6 +343,7 @@ func runInstanceDeploy(cmd *cobra.Command, args []string) error {
 		Message:      msg,
 		PatchQueries: patchQueries,
 		Propose:      propose,
+		Warnings:     os.Stderr,
 	}
 	// A proposed deployment doesn't run until it's approved, so there are no
 	// logs to follow.
