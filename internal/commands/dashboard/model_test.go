@@ -197,12 +197,15 @@ func TestModelEvents(t *testing.T) {
 			newest,
 			{ID: "burst", Type: "instance.updated", EnvID: "care-dev", At: fixedNow()},
 		}, Truncated: true},
+		{Events: []dashboard.Event{
+			{ID: "flood", Type: "instance.updated", EnvID: "care-dev", At: fixedNow().Add(time.Second)},
+		}, Truncated: true},
 	}
 	var m tea.Model = dashboard.NewModel(api, config(&opener{}))
-	m, _ = m.Update(tea.WindowSizeMsg{Width: 200, Height: 48})
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 260, Height: 48})
 	model := pump(t, m, []tea.Cmd{m.Init()}, 40)
 
-	if api.eventCalls < 3 {
+	if api.eventCalls < 4 {
 		t.Fatalf("read events %d times, want polls after the first read", api.eventCalls)
 	}
 	if len(api.statusReads) == 0 || len(api.envReads) != 2 {
@@ -227,8 +230,16 @@ func TestModelEvents(t *testing.T) {
 	if !strings.Contains(ticker, "secret set") {
 		t.Errorf("an event committed after newer ones were read should still show:\n%s", ticker)
 	}
-	if !strings.Contains(out, "instance updated") || !strings.Contains(out, "more than 3 events since the last check") {
-		t.Errorf("a cut-short poll should show its events and say it was cut short:\n%s", out)
+	if !strings.Contains(out, "instance updated") || !strings.Contains(out, "more than 1 events since the last check") {
+		t.Errorf("a poll cut short past what was already read should show its events and say it was cut short:\n%s", out)
+	}
+
+	overlap := fixture()
+	overlap.eventReads = api.eventReads[:3]
+	m = dashboard.NewModel(overlap, config(&opener{}))
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 260, Height: 48})
+	if out := view(pump(t, m, []tea.Cmd{m.Init()}, 40)); strings.Contains(out, "since the last check") {
+		t.Errorf("a poll cut short within what was already read missed nothing:\n%s", out)
 	}
 }
 
