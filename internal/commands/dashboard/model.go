@@ -268,6 +268,7 @@ func frame() tea.Cmd {
 // fetch reads the organization around the focus, cancelling a read still in
 // flight, whose answer would be thrown away.
 func (m Model) fetch() (Model, tea.Cmd) {
+	m.pendingStatus = false
 	m, ctx, cancel := m.startRead()
 	return m, m.read(ctx, cancel)
 }
@@ -612,7 +613,9 @@ func (m Model) applyEvents(msg eventsMsg) (Model, tea.Cmd) {
 	if msg.err != nil {
 		return m, poll
 	}
-	if msg.log.Truncated && !msg.initial {
+	// Each poll re-reads a window the last one already covered, so a read cut
+	// short within that window missed nothing new.
+	if msg.log.Truncated && !msg.initial && len(msg.log.Events) > 0 && msg.log.Events[0].At.After(m.since) {
 		m.toast, m.toastAt = fmt.Sprintf("more than %d events since the last check; showing the newest", len(msg.log.Events)), m.frame
 	}
 	var fresh []Event
