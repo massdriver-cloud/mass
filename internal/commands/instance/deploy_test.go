@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/massdriver-cloud/mass/internal/commands/instance"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/deployments"
@@ -310,6 +311,24 @@ func TestRunDeployFailsWhenDeploymentFails(t *testing.T) {
 
 	if _, err := instance.RunDeploy(t.Context(), api, "ecomm-prod-cache", instance.DeployOptions{}); err == nil {
 		t.Fatal("expected error, got nil")
+	}
+}
+
+func TestRunDeployTimeoutIsAnError(t *testing.T) {
+	api := newDeployFake(map[string]any{}, "RUNNING")
+	instance.DeploymentStatusSleep = 0 //nolint:reassign // intentionally overriding sleep duration in tests
+	defaultTimeout := instance.DeploymentTimeout
+	instance.DeploymentTimeout = time.Nanosecond                      //nolint:reassign // intentionally overriding timeout in tests
+	t.Cleanup(func() { instance.DeploymentTimeout = defaultTimeout }) //nolint:reassign // restore for later tests
+
+	dep, err := instance.RunDeploy(t.Context(), api, "ecomm-prod-cache", instance.DeployOptions{})
+	if err == nil {
+		t.Fatalf("got deployment %v and nil error, want a timeout error", dep)
+	}
+	for _, want := range []string{"dep-1 is still RUNNING", "mass deployment logs dep-1"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %q, want it to contain %q", err, want)
+		}
 	}
 }
 
