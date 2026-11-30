@@ -193,7 +193,7 @@ func writeInstances(b *strings.Builder, env *EnvNode, now time.Time, w int, pick
 		badges := instanceBadges(inst, now)
 		mark := dot(statusColor(inst.Status))
 		if inst.Health != "" {
-			mark = dot(healthColor(inst.Health))
+			mark = dot(inst.dotColor())
 		}
 		room := w - 2 - lipgloss.Width(badges)
 		label := clip(name, max(room, 8))
@@ -258,7 +258,7 @@ func instanceDetails(inst *InstNode, now time.Time) []string {
 		parts = append(parts, styleUpgrade.Render("↑"+shortVersion(inst.Upgrade)))
 	}
 	if inst.Health != "" {
-		parts = append(parts, lipgloss.NewStyle().Foreground(healthColor(inst.Health)).Render(inst.Health))
+		parts = append(parts, lipgloss.NewStyle().Foreground(inst.dotColor()).Render(inst.Health))
 	}
 	if u := inst.Usage; u != nil {
 		parts = append(parts, usageBar(u, 10)+styleMuted.Render(" "+usageText(u)))

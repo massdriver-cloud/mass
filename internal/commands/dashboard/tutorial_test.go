@@ -27,7 +27,7 @@ func TestTutorialSteps(t *testing.T) {
 	}{
 		{"The constellation", "ecomm-prod", []string{"Each ring is an environment", "--depth"}},
 		{"Rings", "data-prod", []string{"all four", "provisioned", "failed", "not deployed", "decommissioned"}},
-		{"Instances", "ecomm-prod", []string{"larger dots", "md/v1/health", "healthy", "degraded", "down"}},
+		{"Instances", "ecomm-prod", []string{"larger dots", "md/v2/health", "healthy", "degraded", "down"}},
 		{"Alarms", "ecomm-prod", []string{"red core", "▲1", "Alarms tab (3)"}},
 		{"Deploying", "ecomm-staging", []string{"comet", "f follows its logs", "⟳ provision"}},
 		{"Selection", "network-prod", []string{"spinning halo", "⏸ awaiting approval"}},

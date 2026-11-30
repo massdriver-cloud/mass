@@ -84,6 +84,7 @@ type InstNode struct {
 	ComponentID    string
 	Notes          []string
 	Health         string
+	HealthColor    string
 	Usage          *Usage
 	Traffic        *Traffic
 }

@@ -17,6 +17,7 @@ const (
 	red    = "#F25F5C"
 	blue   = "#6C9EF0"
 	gray   = "#7C8594"
+	purple = "#C9B8F0"
 )
 
 // painted reports whether glyph is drawn in the color hex.
@@ -68,6 +69,12 @@ func TestTickerWidget(t *testing.T) {
 		{name: "health", change: set(text(app, "md/v1/health", "degraded")), want: "● degraded", color: orange, glyph: "●"},
 		{name: "healthy", change: set(text(app, "md/v1/health", "OK")), want: "● OK", color: green, glyph: "●"},
 		{name: "unknown health", change: set(text(app, "md/v1/health", "sleepy")), want: "● sleepy", color: gray, glyph: "●"},
+		{name: "health with a color", change: set(object(app, "md/v2/health", dashboard.Values{"state": "Rolling out", "color": "blue"})), want: "● Rolling out", color: blue, glyph: "●"},
+		{name: "health in purple", change: set(object(app, "md/v2/health", dashboard.Values{"state": "Paused", "color": "purple"})), want: "● Paused", color: purple, glyph: "●"},
+		{name: "health in amber", change: set(object(app, "md/v2/health", dashboard.Values{"state": "Draining", "color": "amber"})), want: "● Draining", color: orange, glyph: "●"},
+		{name: "health in hex", change: set(object(app, "md/v2/health", dashboard.Values{"state": "Canary", "color": "#AB12CD"})), want: "● Canary", color: "#AB12CD", glyph: "●"},
+		{name: "health without a color", change: set(object(app, "md/v2/health", dashboard.Values{"state": "degraded"})), want: "● degraded", color: orange, glyph: "●"},
+		{name: "health with an unknown color", change: set(object(app, "md/v2/health", dashboard.Values{"state": "down", "color": "#12345"})), want: "● down", color: red, glyph: "●"},
 		{name: "usage", change: usage(82), want: "▮▮▮▮▮▮▮▮▯▯ 82/100 % CPU", color: orange, glyph: "▮"},
 		{name: "usage under 80%", change: usage(79), want: "▮▮▮▮▮▮▮▮▯▯ 79/100 % CPU", color: teal, glyph: "▮"},
 		{name: "usage at 95%", change: usage(95), want: "▮▮▮▮▮▮▮▮▮▮ 95/100 % CPU", color: red, glyph: "▮"},
@@ -154,6 +161,7 @@ func TestNewsworthy(t *testing.T) {
 		ok          bool
 	}{
 		"well-known":       {change: set(text(app, "md/v1/health", "down")), want: "🩺", ok: true},
+		"health v2":        {change: set(object(app, "md/v2/health", dashboard.Values{"state": "down"})), want: "🩺", ok: true},
 		"well-known gone":  {change: dashboard.StashChange{Scope: app, Key: "md/v1/usage"}},
 		"links":            {change: set(object(env("care-dev"), "md/v1/links", dashboard.Values{"links": []any{}}))},
 		"banner":           {change: set(object(env("care-dev"), "md/v1/banner", dashboard.Values{"message": "migrating"}))},

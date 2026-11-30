@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -123,6 +124,33 @@ func healthColor(state string) lipgloss.Color {
 		return colorGray
 	}
 }
+
+// statusDotColor is a health's own color when it names one the UI knows or
+// is a #RRGGBB hex, and else the color of its state.
+func statusDotColor(state, color string) lipgloss.Color {
+	switch color {
+	case "green":
+		return colorGreen
+	case "amber":
+		return colorOrange
+	case "red":
+		return colorRed
+	case "blue":
+		return colorBlue
+	case "purple":
+		return colorNote
+	case "gray":
+		return colorGray
+	}
+	if hexColor.MatchString(color) {
+		return lipgloss.Color(color)
+	}
+	return healthColor(state)
+}
+
+var hexColor = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
+
+func (i *InstNode) dotColor() lipgloss.Color { return statusDotColor(i.Health, i.HealthColor) }
 
 func levelColor(level string) lipgloss.Color {
 	switch level {

@@ -250,8 +250,9 @@ var tutorialSteps = []tutorialStep{
 	{
 		title: "Instances", env: demoStore,
 		text: "The dots around a ring are its instances, each in its status color. Applications are the larger dots; " +
-			"the side panel marks them ◆ with their runtime. An instance that reports md/v1/health takes its " +
-			"health's color instead, like Storefront / prod's degraded cache, and one with an alarm firing blinks red.",
+			"the side panel marks them ◆ with their runtime. An instance that reports md/v2/health takes its " +
+			"health's color instead, like Storefront / prod's degraded cache: the color it sets, or the color of its state. " +
+			"One with an alarm firing blinks red.",
 		marks: func(Keymap) []string {
 			return []string{dot(colorGreen) + " healthy  " + dot(colorOrange) + " degraded  " + dot(colorRed) + " down"}
 		},
@@ -471,8 +472,8 @@ func demoStash(now time.Time) []StashEntry {
 		jsonEntry(instance("ecomm-prod-database"), stash.KeyTrafficV1, map[string]any{"rps": 850.0, "errors_5m": 0.0, "p95_ms": 12.0}),
 		jsonEntry(instance("ecomm-prod-database"), stash.KeyUsageV1, map[string]any{"value": 412.0, "max": 500.0, "label": "GB"}),
 		jsonEntry(instance("data-prod-stream"), stash.KeyTrafficV1, map[string]any{"rps": 3400.0, "errors_5m": 14.0, "p95_ms": 48.0}),
-		text(instance("ecomm-prod-cache"), stash.KeyHealthV1, HealthDegraded),
-		text(instance("ecomm-prod-api"), stash.KeyHealthV1, HealthHealthy),
+		jsonEntry(instance("ecomm-prod-cache"), keyHealthV2, map[string]any{"state": HealthDegraded}),
+		jsonEntry(instance("ecomm-prod-api"), keyHealthV2, map[string]any{"state": HealthHealthy, "color": "green"}),
 		jsonEntry(env(demoStaging), stash.KeyBannerV1, map[string]any{"message": "Load test until 17:00 UTC; expect errors", "level": "warning"}),
 		jsonEntry(env(demoStore), stash.KeyLinksV1, map[string]any{"links": []any{
 			map[string]any{"label": "Runbook", "url": "https://runbooks.example.com/storefront"},
