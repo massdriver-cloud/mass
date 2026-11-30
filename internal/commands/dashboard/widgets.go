@@ -87,8 +87,6 @@ type resolved struct {
 	updated time.Time
 }
 
-// automaticNewest reads a widget from the newest of its well-known keys set
-// in scope.
 func automaticNewest(name string, st Stash, scope Scope, now time.Time) (resolved, bool) {
 	if r, ok := automatic(widgetSpecs[name], st, scope, now); ok {
 		return r, true

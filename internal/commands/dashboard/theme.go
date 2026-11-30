@@ -125,8 +125,8 @@ func healthColor(state string) lipgloss.Color {
 	}
 }
 
-// statusDotColor is a health's own color when it names one the UI knows or
-// is a #RRGGBB hex, and else the color of its state.
+var hexColor = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
+
 func statusDotColor(state, color string) lipgloss.Color {
 	switch color {
 	case "green":
@@ -147,8 +147,6 @@ func statusDotColor(state, color string) lipgloss.Color {
 	}
 	return healthColor(state)
 }
-
-var hexColor = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
 
 func (i *InstNode) dotColor() lipgloss.Color { return statusDotColor(i.Health, i.HealthColor) }
 
