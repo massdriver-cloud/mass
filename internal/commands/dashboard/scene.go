@@ -417,10 +417,10 @@ func (s Scene) instanceColor(env *EnvNode, inst *InstNode) lipgloss.Color {
 		return colorHighlight
 	case !s.Matches(env):
 		return colorFaint
-	case healthColor(inst.Health) == colorRed && s.Frame%6 < 3:
+	case inst.dotColor() == colorRed && s.Frame%6 < 3:
 		return colorRedDim
 	case inst.Health != "":
-		return healthColor(inst.Health)
+		return inst.dotColor()
 	}
 	return statusColor(inst.Status)
 }

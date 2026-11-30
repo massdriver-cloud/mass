@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/massdriver-cloud/mass/internal/commands/dashboard"
+	"github.com/muesli/termenv"
 )
 
 func TestSceneRender(t *testing.T) {
@@ -160,5 +161,19 @@ func TestStashEmoji(t *testing.T) {
 		if got := dashboard.StashEmoji(tc.key, tc.deleted); got != tc.want {
 			t.Errorf("StashEmoji(%s, %v) = %s, want %s", tc.key, tc.deleted, got, tc.want)
 		}
+	}
+}
+
+func TestSceneDrawsHealthColor(t *testing.T) {
+	profile := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(profile) })
+	g := dashboard.BuildGraph(fixtureSnapshot(t))
+	app := g.Instance("care-dev-app")
+	app.Health, app.HealthColor = "Canary", "#AB12CD"
+	out := dashboard.Scene{Graph: g, Pos: dashboard.Layout(g, 100, 30, dashboard.LayoutOptions{}), ShowApps: true}.Render(100, 30)
+	open, _, _ := strings.Cut(lipgloss.NewStyle().Foreground(lipgloss.Color("#AB12CD")).Render("x"), "x")
+	if !strings.Contains(out, open) {
+		t.Error("the map should draw an instance in the color its health sets")
 	}
 }
