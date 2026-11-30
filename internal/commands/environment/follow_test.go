@@ -349,3 +349,35 @@ func TestFollowEnvironment_Outcomes(t *testing.T) {
 		})
 	}
 }
+
+func TestFollowEnvironment_InterruptReportsEndedFailures(t *testing.T) {
+	api := newStubFollowAPI()
+	api.instances = []types.Instance{{ID: "ecomm-prod-db"}, {ID: "ecomm-prod-app"}}
+	api.depToInstance["dep-db-1"] = "ecomm-prod-db"
+	api.depToInstance["dep-app-1"] = "ecomm-prod-app"
+	api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-db-1", Status: "FAILED"}}
+	api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-app-1", Status: "RUNNING"}}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	time.AfterFunc(200*time.Millisecond, cancel)
+
+	err := environment.FollowEnvironment(ctx, api, "ecomm-prod", io.Discard)
+	want := "1 deployment(s) did not complete: ecomm-prod-db FAILED"
+	if err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+}
+
+func TestFollowEnvironment_InterruptWithNothingFailedExitsCleanly(t *testing.T) {
+	api := newStubFollowAPI()
+	api.instances = []types.Instance{{ID: "ecomm-prod-app"}}
+	api.depToInstance["dep-app-1"] = "ecomm-prod-app"
+	api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-app-1", Status: "RUNNING"}}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	time.AfterFunc(200*time.Millisecond, cancel)
+
+	if err := environment.FollowEnvironment(ctx, api, "ecomm-prod", io.Discard); err != nil {
+		t.Errorf("err = %v, want nil", err)
+	}
+}

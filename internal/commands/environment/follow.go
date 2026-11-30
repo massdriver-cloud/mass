@@ -95,7 +95,8 @@ func (s sdkFollowAPI) TailLogs(ctx context.Context, deploymentID string, w io.Wr
 // DeploymentEvents have arrived for [FollowQuietWindow], the watcher
 // exits. The environment deploys in dependency-ordered waves, so the
 // quiet window has to outlast the gap between waves. It returns an
-// error naming every deployment that did not complete.
+// error naming every deployment that did not complete. On interrupt,
+// only deployments that already ended are named.
 //
 // Events sent while the event stream was reconnecting never arrive, and
 // an active deployment can go quiet for longer than the window. In both
@@ -150,12 +151,12 @@ func FollowEnvironment(ctx context.Context, api FollowAPI, envID string, w io.Wr
 
 		case <-check.C:
 			if f.quiet(ctx) {
-				return f.outcome()
+				return f.failures(false)
 			}
 
 		case <-ctx.Done():
 			if errors.Is(ctx.Err(), context.Canceled) {
-				return nil
+				return f.failures(true)
 			}
 			return ctx.Err()
 		}
@@ -300,13 +301,15 @@ func (f *follower) streamEnded(events *streaming.Stream[types.Event], envID stri
 	if err := events.Err(); err != nil {
 		return fmt.Errorf("environment events for %s: %w", envID, err)
 	}
-	return f.outcome()
+	return f.failures(false)
 }
 
-func (f *follower) outcome() error {
+// On interrupt, deployments that have not ended keep running, so they are
+// not failures.
+func (f *follower) failures(endedOnly bool) error {
 	var failed []string
 	for depID, d := range f.seen {
-		if d.status == string(deployments.StatusCompleted) {
+		if d.status == string(deployments.StatusCompleted) || (endedOnly && !deployments.IsTerminal(d.status)) {
 			continue
 		}
 		name := d.instanceID
