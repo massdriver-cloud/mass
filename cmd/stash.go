@@ -38,7 +38,7 @@ func newCmdAlphaStash() *cobra.Command {
 	setCmd.Flags().String("format", "text", "How the value is read (text, json)")
 	setCmd.Flags().Int("ttl", 0, "Delete the entry this many seconds after the write")
 	setCmd.Flags().Bool("immutable", false, "Keep the first value; later writes fail")
-	setCmd.Flags().Bool("sensitive", false, "Hide the value from callers that cannot write the scope")
+	setCmd.Flags().Bool("sensitive", false, "Encrypt the value and hide it from callers without stash:export")
 
 	deleteCmd := &cobra.Command{
 		Use:     "delete <scope>.<key>",

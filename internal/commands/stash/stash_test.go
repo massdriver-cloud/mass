@@ -176,7 +176,7 @@ func TestRunGet(t *testing.T) {
 	}{
 		{name: "raw value", address: "api.db/hostname", output: "text", want: "db.internal"},
 		{name: "json entry", address: "api.db/hostname", output: "json", want: "{\n  \"key\": \"db/hostname\",\n  \"label\": \"Database hostname\",\n  \"value\": \"db.internal\",\n  \"format\": \"TEXT\",\n  \"immutable\": false,\n  \"sensitive\": false\n}\n"},
-		{name: "redacted", address: "api.password", output: "text", wantErr: "password is sensitive: reading it needs write access to project:api"},
+		{name: "redacted", address: "api.password", output: "text", wantErr: "password is sensitive: reading it needs stash:export on project:api"},
 		{name: "missing", address: "api.nope", output: "text", wantErr: "not found"},
 	}
 	for _, tc := range tests {

@@ -167,7 +167,7 @@ func RunGet(ctx context.Context, api API, address, output string, out io.Writer)
 	switch output {
 	case "text":
 		if entry.Value == nil {
-			return fmt.Errorf("%s is sensitive: reading it needs write access to %s", key, scope)
+			return fmt.Errorf("%s is sensitive: reading it needs stash:export on %s", key, scope)
 		}
 		_, err = io.WriteString(out, *entry.Value)
 		return err

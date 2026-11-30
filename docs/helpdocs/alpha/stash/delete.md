@@ -1,6 +1,8 @@
 # Delete Stash Entry
 
-Deletes an entry. You must type the key to confirm, unless you set `--force`. A different answer cancels the delete and exits 0, so scripts should use `--force`.
+Deletes an entry. Deleting a well-known `md/` key removes its widget from the UI. Deleting an immutable entry lets the key be set again.
+
+You must type the key to confirm, unless you set `--force`. Any other answer cancels the delete and exits 0, so scripts should use `--force`.
 
 ## Usage
 
@@ -14,8 +16,20 @@ mass alpha stash delete <scope>.<key> [flags]
 
 ## Examples
 
-```bash
-mass alpha stash delete "api-staging-db.ami-id"
+Delete an entry after confirming:
 
-mass alpha stash delete "env:api-db.config/v2" --force
+```bash
+mass alpha stash delete billing-dev-app.ami-id
+```
+
+Remove an environment's maintenance banner now, before its TTL ends:
+
+```bash
+mass alpha stash delete billing-dev.md/v1/banner --force
+```
+
+Choose the environment when a component has the same identifier:
+
+```bash
+mass alpha stash delete env:billing-app.config/v2 --force
 ```
