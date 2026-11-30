@@ -80,7 +80,19 @@ func TestResolveSource(t *testing.T) {
 				if _, err := os.Stat(filepath.Join(appDir, ".massdriver")); !errors.Is(err, os.ErrNotExist) {
 					t.Errorf(".massdriver created for a bundle without app.runtime")
 				}
+				assertFile(t, appDir, "massdriver.yaml", "name: plain\nversion: 1.0.0\n")
 			},
+		},
+		{
+			name:     "application sets app.runtime_constraint",
+			appFiles: map[string]string{"massdriver.yaml": "app:\n  runtime: base@~1.2\n  runtime_constraint: ~1.2\nname: myapp\nversion: 0.1.0\n"},
+			versions: map[string]string{"base@~1.2": "1.2.3"},
+			wantErr:  "remove 'app.runtime_constraint' from massdriver.yaml",
+		},
+		{
+			name:     "bundle without app.runtime sets app.runtime_constraint",
+			appFiles: map[string]string{"massdriver.yaml": "app:\n  runtime_constraint: ~1.2\nname: plain\nversion: 1.0.0\n"},
+			wantErr:  "remove 'app.runtime_constraint' from massdriver.yaml",
 		},
 		{
 			name: "keep assembles into the git-ignored local build directory",
@@ -111,8 +123,8 @@ func TestResolveSource(t *testing.T) {
 					t.Errorf("merged identity = %v / %v", merged["name"], merged["description"])
 				}
 				app, _ := merged["app"].(map[string]any)
-				if app["runtime"] != "base@1.2.3" {
-					t.Errorf("app.runtime = %v, want base@1.2.3", app["runtime"])
+				if app["runtime"] != "base@1.2.3" || app["runtime_constraint"] != "~1.2" {
+					t.Errorf("app.runtime = %v, app.runtime_constraint = %v, want base@1.2.3 and ~1.2", app["runtime"], app["runtime_constraint"])
 				}
 			},
 		},
@@ -227,6 +239,47 @@ func TestAssembleApplicationRebuildsFromScratch(t *testing.T) {
 	}
 	if strings.Join(api.pulled, ",") != "base@1.2.3" {
 		t.Errorf("pulled = %v, want the resolved version", api.pulled)
+	}
+}
+
+func TestAssembleApplicationIsDeterministic(t *testing.T) {
+	appDir := t.TempDir()
+	writeFiles(t, appDir, map[string]string{
+		"massdriver.yaml": "app:\n  runtime: base@~1.2\n  envs:\n    STAGE: '@text \"prod\"'\nname: myapp\nversion: 0.1.0\n",
+	})
+	api := &fakeRuntimeAPI{
+		versions:     map[string]string{"base@~1.2": "1.2.3"},
+		runtimeFiles: map[string]string{"massdriver.yaml": "name: base\ndescription: The base bundle.\nprovides: [runtime]\napp:\n  envs:\n    REGION: '@text \"us-east-1\"'\n"},
+	}
+
+	assemble := func() string {
+		buildDir := filepath.Join(t.TempDir(), "build")
+		if _, err := cmdbundle.AssembleApplication(context.Background(), api, appDir, buildDir, &bytes.Buffer{}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(filepath.Join(buildDir, "massdriver.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(got)
+	}
+
+	first := assemble()
+	if second := assemble(); first != second {
+		t.Fatalf("merged massdriver.yaml differs between builds:\n%s\n---\n%s", first, second)
+	}
+	want := `app:
+  envs:
+    REGION: '@text "us-east-1"'
+    STAGE: '@text "prod"'
+  runtime: base@1.2.3
+  runtime_constraint: ~1.2
+description: The base bundle.
+name: myapp
+version: 0.1.0
+`
+	if first != want {
+		t.Errorf("merged massdriver.yaml =\n%s\nwant\n%s", first, want)
 	}
 }
 

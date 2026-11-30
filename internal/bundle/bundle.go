@@ -36,10 +36,11 @@ type Step struct {
 
 // AppSpec defines the application-specific configuration for environment variables, policies, and secrets.
 type AppSpec struct {
-	Envs     map[string]string `json:"envs" yaml:"envs" mapstructure:"envs"`
-	Policies []string          `json:"policies" yaml:"policies" mapstructure:"policies"`
-	Secrets  map[string]Secret `json:"secrets" yaml:"secrets" mapstructure:"secrets"`
-	Runtime  string            `json:"runtime,omitempty" yaml:"runtime,omitempty" mapstructure:"runtime"`
+	Envs              map[string]string `json:"envs" yaml:"envs" mapstructure:"envs"`
+	Policies          []string          `json:"policies" yaml:"policies" mapstructure:"policies"`
+	Secrets           map[string]Secret `json:"secrets" yaml:"secrets" mapstructure:"secrets"`
+	Runtime           string            `json:"runtime,omitempty" yaml:"runtime,omitempty" mapstructure:"runtime"`
+	RuntimeConstraint string            `json:"runtime_constraint,omitempty" yaml:"runtime_constraint,omitempty" mapstructure:"runtime_constraint"`
 }
 
 // Secret describes a secret that the bundle expects to be injected at runtime.
