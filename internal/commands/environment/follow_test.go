@@ -12,6 +12,7 @@ import (
 
 	"github.com/massdriver-cloud/mass/internal/commands/environment"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/types"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/streaming"
 )
 
 // stubFollowAPI is an in-test stub for environment.FollowAPI. Each test
@@ -22,7 +23,8 @@ type stubFollowAPI struct {
 
 	instances []types.Instance
 
-	events chan types.Event
+	events    chan types.Event
+	streamErr error
 
 	// instance ID returned by GetDeployment, keyed by deployment ID.
 	depToInstance map[string]string
@@ -45,8 +47,12 @@ func (s *stubFollowAPI) ListInstances(_ context.Context, _ string) ([]types.Inst
 	return s.instances, nil
 }
 
-func (s *stubFollowAPI) StreamEnvironmentEvents(_ context.Context, _ string) (<-chan types.Event, error) {
-	return s.events, nil
+func (s *stubFollowAPI) StreamEnvironmentEvents(_ context.Context, _ string) (*streaming.Stream[types.Event], error) {
+	return streaming.New(s.events, func() error {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.streamErr
+	}), nil
 }
 
 func (s *stubFollowAPI) GetDeployment(_ context.Context, id string) (*types.Deployment, error) {
@@ -144,7 +150,7 @@ func TestFollowEnvironment_PropagatesSubscribeError(t *testing.T) {
 
 type errorAPI struct{ err error }
 
-func (e errorAPI) StreamEnvironmentEvents(_ context.Context, _ string) (<-chan types.Event, error) {
+func (e errorAPI) StreamEnvironmentEvents(_ context.Context, _ string) (*streaming.Stream[types.Event], error) {
 	return nil, e.err
 }
 func (errorAPI) ListInstances(_ context.Context, _ string) ([]types.Instance, error) {
@@ -154,3 +160,51 @@ func (errorAPI) GetDeployment(_ context.Context, _ string) (*types.Deployment, e
 	return &types.Deployment{}, nil
 }
 func (errorAPI) TailLogs(_ context.Context, _ string, _ io.Writer) error { return nil }
+
+func TestFollowEnvironment_ReturnsStreamError(t *testing.T) {
+	api := newStubFollowAPI()
+	api.streamErr = errors.New("websocket: close 1006 (abnormal closure)")
+	close(api.events)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+
+	err := environment.FollowEnvironment(ctx, api, "ecomm-prod", io.Discard)
+	if err == nil || err.Error() != "environment events for ecomm-prod: websocket: close 1006 (abnormal closure)" {
+		t.Errorf("err = %v, want the stream's error", err)
+	}
+}
+
+func TestFollowEnvironment_KeepsFollowingWhenOneTailFails(t *testing.T) {
+	environment.FollowQuietWindow = 100 * time.Millisecond                 //nolint:reassign // intentionally shortened in tests
+	t.Cleanup(func() { environment.FollowQuietWindow = 30 * time.Second }) //nolint:reassign // restore default
+
+	api := newStubFollowAPI()
+	api.instances = []types.Instance{{ID: "ecomm-prod-db"}, {ID: "ecomm-prod-app"}}
+	api.depToInstance["dep-db-1"] = "ecomm-prod-db"
+	api.depToInstance["dep-app-1"] = "ecomm-prod-app"
+	api.logErr["dep-db-1"] = errors.New("absinthe socket closed")
+	api.logs["dep-app-1"] = "ready\n"
+
+	api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-db-1", Status: "RUNNING"}}
+	api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-app-1", Status: "RUNNING"}}
+	api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-db-1", Status: "COMPLETED"}}
+	api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-app-1", Status: "COMPLETED"}}
+
+	var buf bytes.Buffer
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	if err := environment.FollowEnvironment(ctx, api, "ecomm-prod", &buf); err != nil {
+		t.Fatalf("FollowEnvironment: %v", err)
+	}
+	out := buf.String()
+	for _, want := range []string{
+		"[ecomm-prod-db]  stopped following deployment dep-db-1: absinthe socket closed\n",
+		"[ecomm-prod-app] ready\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in output:\n%s", want, out)
+		}
+	}
+}

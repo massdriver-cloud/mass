@@ -6,6 +6,8 @@ github.com/Checkmarx/kics/v2 v2.2.0 h1:3pEPW0zIZDfqJzEvxpUbBSgNFS4no3Sbq6qZ5jQCx
 github.com/Checkmarx/kics/v2 v2.2.0/go.mod h1:zlqRhO/NKYDEV8bxGWNsD/VEflrZZLA16G5QRR0Z1+E=
 github.com/Khan/genqlient v0.8.1 h1:wtOCc8N9rNynRLXN3k3CnfzheCUNKBcvXmVv5zt6WCs=
 github.com/Khan/genqlient v0.8.1/go.mod h1:R2G6DzjBvCbhjsEajfRjbWdVglSH/73kSivC9TLWVjU=
+github.com/MakeNowJust/heredoc v1.0.0 h1:cXCdzVdstXyiTqTvfqk9SDHpKNjxuom+DOlyEeQ4pzQ=
+github.com/MakeNowJust/heredoc v1.0.0/go.mod h1:mG5amYoWBHf8vpLOuehzbGGw0EHxpZZ6lCpQ4fNJ8LE=
 github.com/Netflix/go-expect v0.0.0-20220104043353-73e0943537d2 h1:+vx7roKuyA63nhn5WAunQHLTznkw5W8b1Xc0dNjp83s=
 github.com/Netflix/go-expect v0.0.0-20220104043353-73e0943537d2/go.mod h1:HBCaDeC1lPdgDeDbhX8XFpy1jqjK0IBG8W5K+xYqA0w=
 github.com/agext/levenshtein v1.2.3 h1:YB2fHEn0UJagG8T1rrWknE3ZQzWM06O8AMAatNn7lmo=
@@ -142,12 +144,8 @@ github.com/manifoldco/promptui v0.9.0 h1:3V4HzJk1TtXW1MTZMP7mdlwbBpIinw3HztaIlYt
 github.com/manifoldco/promptui v0.9.0/go.mod h1:ka04sppxSGFAtxX0qhlYQjISsg9mR4GWtQEhdbn6Pgg=
 github.com/massdriver-cloud/airlock v0.0.10 h1:05wz7kovH09X1VMfHcjLWylYanoLFcxuD0oZi13WG9U=
 github.com/massdriver-cloud/airlock v0.0.10/go.mod h1:igJm33JvINiUtbyEspUeKUWyWewG+jYyxO1UDHqLp9Q=
-github.com/massdriver-cloud/massdriver-sdk-go v0.5.1 h1:XdgJlZZ3KYRRG+BfMCWdfAEAATXt2KcShd/PLKMB8mc=
-github.com/massdriver-cloud/massdriver-sdk-go v0.5.1/go.mod h1:TK7rgT6K9zQZu2xnoniISgHdoCDGOE67KENw4OMTq00=
-github.com/massdriver-cloud/massdriver-sdk-go v0.6.1-0.20261127213446-d5730d9509ae h1:iJFVN4siUccgYd/AIpwMgEODE3PC7STDm4jceuDgJZU=
-github.com/massdriver-cloud/massdriver-sdk-go v0.6.1-0.20261127213446-d5730d9509ae/go.mod h1:TK7rgT6K9zQZu2xnoniISgHdoCDGOE67KENw4OMTq00=
-github.com/massdriver-cloud/massdriver-sdk-go v0.6.1-0.20261127222237-8b9019ca0f62 h1:BUsfkiJUdBt6Scc+9WYTAdT8BcRmPDqZ6I4cYD+VWMk=
-github.com/massdriver-cloud/massdriver-sdk-go v0.6.1-0.20261127222237-8b9019ca0f62/go.mod h1:TK7rgT6K9zQZu2xnoniISgHdoCDGOE67KENw4OMTq00=
+github.com/massdriver-cloud/massdriver-sdk-go v0.6.1-0.20261130064156-f1f2605a4c08 h1:069T++cx/Ypbl1DD8Tsegm0mUaMEMqz9DfLV4l/nVjg=
+github.com/massdriver-cloud/massdriver-sdk-go v0.6.1-0.20261130064156-f1f2605a4c08/go.mod h1:TK7rgT6K9zQZu2xnoniISgHdoCDGOE67KENw4OMTq00=
 github.com/massdriver-cloud/terraform-config-inspect v0.0.2 h1:Jc7BrhFHLbK7Epig6ShiEVMzQPPHVIOx0/BatvtEwtY=
 github.com/massdriver-cloud/terraform-config-inspect v0.0.2/go.mod h1:3AbDpWxIRMdMAg7FDmTJuVBhCGNwdm49cBIOmUHjqRg=
 github.com/mattn/go-colorable v0.1.2/go.mod h1:U0ppj6V5qS13XJ6of8GYAs25YV2eR4EVcfRqFIhoBtE=

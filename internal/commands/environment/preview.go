@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 
+	"github.com/massdriver-cloud/mass/internal/envsubst"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/environments"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/instances"
@@ -261,24 +263,25 @@ func applyInstanceOverride(ctx context.Context, api PreviewAPI, config *PreviewC
 // LoadPreviewConfig reads and parses a preview config from `path`.
 //
 // `${VAR}` / `$VAR` references in the raw YAML are expanded from the
-// process environment before parsing — so a config can read:
+// process environment before parsing, so a config can read:
 //
 //	instances:
 //	  chatsvc:
 //	    params:
 //	      host: chatty-pr-${GITHUB_PR}.example.com
 //
-// and pick up `GITHUB_PR` from the CI runner. Undefined variables expand to
-// empty strings, matching `os.ExpandEnv`'s standard behavior.
+// and pick up `GITHUB_PR` from the CI runner. References to unset variables
+// stay as written and are named in a warning on `warnings`; `$$` is a literal `$`.
 //
 // Unknown keys are an error so a typo or a key from an older schema fails
 // loudly instead of silently converging the wrong environment.
-func LoadPreviewConfig(path string) (*PreviewConfig, error) {
+func LoadPreviewConfig(path string, warnings io.Writer) (*PreviewConfig, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read preview config: %w", err)
 	}
-	expanded := os.ExpandEnv(string(data))
+	expanded, missing := envsubst.ExpandEnv(string(data))
+	envsubst.WarnMissing(warnings, path, missing)
 	cfg := &PreviewConfig{}
 	if unmarshalErr := yaml.UnmarshalStrict([]byte(expanded), cfg); unmarshalErr != nil {
 		return nil, fmt.Errorf("parse preview config: %w", unmarshalErr)
