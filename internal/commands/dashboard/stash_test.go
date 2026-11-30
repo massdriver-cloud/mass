@@ -114,7 +114,7 @@ func TestStashChanges(t *testing.T) {
 
 func TestStashEvent(t *testing.T) {
 	g := dashboard.BuildGraph(fixtureSnapshot(t))
-	set := text(inst("care-dev-app"), "md/v1/health", "down\nnow")
+	set := object(inst("care-dev-app"), "md/v1/health", dashboard.Values{"state": "down\nnow"})
 	tests := []struct {
 		change dashboard.StashChange
 		want   dashboard.Event
@@ -173,7 +173,7 @@ func TestStashFeed(t *testing.T) {
 	if out := view(m); strings.Contains(out, "stash set") {
 		t.Fatalf("the first read of the stash is not news:\n%s", out)
 	}
-	api.stash[0] = text(inst("care-dev-app"), "md/v1/health", "down")
+	api.stash[0] = object(inst("care-dev-app"), "md/v1/health", dashboard.Values{"state": "down"})
 	api.stash[0].UpdatedAt = fixedNow().Add(time.Second)
 	m = refreshed(t, m)
 	out := view(m)
@@ -256,7 +256,7 @@ func TestStashFeedShowsEmoji(t *testing.T) {
 	cfg := config(&opener{})
 	cfg.Flashes = dashboard.FlashEmoji
 	m := loaded(t, api, cfg, 200, 48)
-	api.stash[0] = text(inst("care-dev-app"), "md/v1/health", "down")
+	api.stash[0] = object(inst("care-dev-app"), "md/v1/health", dashboard.Values{"state": "down"})
 	api.stash[0].UpdatedAt = fixedNow().Add(time.Second)
 	api.stash[2].UpdatedAt = fixedNow().Add(time.Second)
 	out := view(refreshed(t, m))
@@ -273,7 +273,7 @@ func TestStashFlashKeepsItsEmoji(t *testing.T) {
 	cfg := config(&opener{})
 	cfg.Flashes = dashboard.FlashEmoji
 	m := loaded(t, api, cfg, 200, 48)
-	api.stash[0] = text(inst("care-dev-app"), "md/v1/health", "down")
+	api.stash[0] = object(inst("care-dev-app"), "md/v1/health", dashboard.Values{"state": "down"})
 	api.stash[0].UpdatedAt = fixedNow().Add(time.Second)
 	m = refreshed(t, m)
 	tick := frameTick(t)

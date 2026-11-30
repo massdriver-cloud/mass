@@ -14,7 +14,7 @@ import (
 
 func TestStashStreams(t *testing.T) {
 	api := withStash()
-	down := text(inst("care-dev-app"), "md/v1/health", "down")
+	down := object(inst("care-dev-app"), "md/v1/health", dashboard.Values{"state": "down"})
 	down.UpdatedAt = fixedNow().Add(time.Second)
 	api.streamed = map[string][]dashboard.StashEvent{
 		"care-dev": {{Action: stash.EventSet, Scope: inst("care-dev-app"), Key: "md/v1/health", Entry: &down}},

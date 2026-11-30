@@ -19,8 +19,6 @@ const (
 	WidgetLinks   = "environment.header_link"
 )
 
-const keyHealthV2 = "md/v2/health"
-
 // widgetInput is one input a widget reads.
 type widgetInput struct {
 	name     string
@@ -41,7 +39,7 @@ type widgetSpec struct {
 }
 
 var widgetSpecs = map[string]widgetSpec{
-	WidgetHealth: {key: keyHealthV2, scope: stash.ScopeInstance, format: "JSON", inputs: []widgetInput{
+	WidgetHealth: {key: stash.KeyHealthV1, scope: stash.ScopeInstance, format: "JSON", inputs: []widgetInput{
 		{name: "state", kind: "string", required: true, field: "state"},
 		{name: "color", kind: "string", field: "color"},
 	}},
@@ -64,37 +62,10 @@ var widgetSpecs = map[string]widgetSpec{
 	}},
 }
 
-// olderSpecs are the earlier versions of a widget's well-known key, read
-// only when the newest one is not set.
-var olderSpecs = map[string]widgetSpec{
-	WidgetHealth: {key: stash.KeyHealthV1, scope: stash.ScopeInstance, format: "TEXT", inputs: []widgetInput{
-		{name: "state", kind: "string", required: true},
-	}},
-}
-
-func specFor(name, key string) (widgetSpec, bool) {
-	for _, spec := range []widgetSpec{widgetSpecs[name], olderSpecs[name]} {
-		if spec.key != "" && spec.key == key {
-			return spec, true
-		}
-	}
-	return widgetSpec{}, false
-}
-
 // resolved is a widget's input values and when its oldest input was set.
 type resolved struct {
 	values  map[string]any
 	updated time.Time
-}
-
-func automaticNewest(name string, st Stash, scope Scope, now time.Time) (resolved, bool) {
-	if r, ok := automatic(widgetSpecs[name], st, scope, now); ok {
-		return r, true
-	}
-	if older, ok := olderSpecs[name]; ok {
-		return automatic(older, st, scope, now)
-	}
-	return resolved{}, false
 }
 
 // automatic reads a widget from its well-known key in scope.
@@ -240,13 +211,13 @@ func (g *Graph) applyAnnotations(st Stash, annotations []Annotation, now time.Ti
 func (g *Graph) applyAutomatic(env *EnvNode, st Stash, pinned map[string]bool, now time.Time) {
 	for name, spec := range widgetSpecs {
 		if spec.scope == stash.ScopeEnvironment {
-			if r, ok := automaticNewest(name, st, Scope{Kind: stash.ScopeEnvironment, ID: env.ID}, now); ok && !pinned[name+"\x00"+env.ID] {
+			if r, ok := automatic(spec, st, Scope{Kind: stash.ScopeEnvironment, ID: env.ID}, now); ok && !pinned[name+"\x00"+env.ID] {
 				applyEnvWidget(env, name, r)
 			}
 			continue
 		}
 		for _, inst := range env.Instances {
-			if r, ok := automaticNewest(name, st, Scope{Kind: stash.ScopeInstance, ID: inst.ID}, now); ok && !pinned[name+"\x00"+inst.ID] {
+			if r, ok := automatic(spec, st, Scope{Kind: stash.ScopeInstance, ID: inst.ID}, now); ok && !pinned[name+"\x00"+inst.ID] {
 				applyInstanceWidget(inst, name, r)
 			}
 		}

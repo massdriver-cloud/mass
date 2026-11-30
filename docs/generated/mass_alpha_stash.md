@@ -22,7 +22,7 @@ Full guide: https://docs.massdriver.cloud/guides/stash
 
 - **Pass a value between deployment steps.** One step writes the database host to the deployment's stash. A later step reads it.
 - **Record what a deployment did.** Write a well-known result key, such as `md/v1/changes/<step>` or `md/v1/cost_estimate`. The deployment's details show a Results section.
-- **Show live health, usage, and traffic on the canvas.** Write `md/v2/health`, `md/v1/usage`, or `md/v1/traffic` on an instance.
+- **Show live health, usage, and traffic on the canvas.** Write `md/v1/health`, `md/v1/usage`, or `md/v1/traffic` on an instance.
 - **Put links or a banner on an environment.** Write `md/v1/links` or `md/v1/banner` on the environment.
 - **Run a task once.** An `--immutable` write fails when the key already has a value.
 - **Keep a value for a set time.** Set `--ttl`. The entry is deleted when the time ends.
@@ -80,7 +80,7 @@ mass alpha stash set "$MASSDRIVER_DEPLOYMENT_ID.md/v1/changes/$MASSDRIVER_STEP_P
 Show an instance's health on the canvas for ten minutes. The `color` is optional: `green`, `amber`, `red`, `blue`, `purple`, `gray`, or a `#RRGGBB` hex color. Without it, the dot takes the color of the state.
 
 ```bash
-mass alpha stash set billing-dev-app.md/v2/health \
+mass alpha stash set billing-dev-app.md/v1/health \
   '{"state": "Rolling out", "color": "blue"}' \
   --format json --ttl 600
 ```

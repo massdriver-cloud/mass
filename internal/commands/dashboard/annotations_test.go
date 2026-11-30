@@ -31,7 +31,7 @@ func withNotes() *fakeAPI {
 	edge.Entity.FromComponent, edge.Entity.ToComponent = ref("care-app", ""), ref("care-queue", "")
 	api.annotations = map[string][]dashboard.Annotation{"care": {
 		note(dashboard.SurfaceCanvasLegend, "Environment", "care-dev", "## Health: **{{ environment.id }}** ![chart](https://x/y.png)\n\nsee [runbook](https://wiki)"),
-		note(dashboard.SurfaceCanvasNode, "Component", "care-app", "owned by {{ component.stash.owner }}, {{ instance.stash[\"md/v1/health\"] }}"),
+		note(dashboard.SurfaceCanvasNode, "Component", "care-app", "owned by {{ component.stash.owner }}, {{ instance.stash[\"md/v1/health\"].state }}"),
 		note(dashboard.SurfaceProject, "Project", "care", "train {{ project.stash[\"release-train\"] }}"),
 		note(dashboard.SurfaceCanvasLegend, "Environment", "care-dev", "{% if %}"),
 		edge,

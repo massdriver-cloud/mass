@@ -92,7 +92,7 @@ func StashEmoji(key string, deleted bool) string {
 	switch {
 	case deleted:
 		return "🗑"
-	case key == stash.KeyHealthV1, key == keyHealthV2:
+	case key == stash.KeyHealthV1:
 		return "🩺"
 	case key == stash.KeyUsageV1:
 		return "📊"
@@ -417,10 +417,10 @@ func (s Scene) instanceColor(env *EnvNode, inst *InstNode) lipgloss.Color {
 		return colorHighlight
 	case !s.Matches(env):
 		return colorFaint
-	case inst.dotColor() == colorRed && s.Frame%6 < 3:
+	case healthColor(inst.Health) == colorRed && s.Frame%6 < 3:
 		return colorRedDim
 	case inst.Health != "":
-		return inst.dotColor()
+		return healthColor(inst.Health)
 	}
 	return statusColor(inst.Status)
 }

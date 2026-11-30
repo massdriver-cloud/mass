@@ -105,7 +105,7 @@ func Newsworthy(c StashChange, annotations []Annotation) (string, bool) {
 		return "", false
 	}
 	for _, surface := range statWidgets {
-		if _, ok := specFor(surface, c.Key); ok {
+		if widgetSpecs[surface].key == c.Key {
 			return StashEmoji(c.Key, false), true
 		}
 	}
@@ -141,8 +141,8 @@ func readsKey(inputs Values, scope Scope, key string) bool {
 
 func wellKnownWidget(c StashChange, st Stash, now time.Time) string {
 	for _, name := range slices.Sorted(maps.Keys(widgetSpecs)) {
-		spec, ok := specFor(name, c.Key)
-		if !ok {
+		spec := widgetSpecs[name]
+		if spec.key != c.Key {
 			continue
 		}
 		if r, ok := automatic(spec, st, c.Scope, now); ok {
