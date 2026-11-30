@@ -46,6 +46,16 @@ func TickerWidget(c StashChange, annotations []Annotation, st Stash, now time.Ti
 	return styleFaint.Render(clip(clean(c.Key), tickerRoom))
 }
 
+// drawsStat reports whether a set value draws as its widget. One that does
+// not would show as its raw value or key, which says nothing to a person.
+func drawsStat(c StashChange, annotations []Annotation, st Stash, now time.Time) bool {
+	if c.Entry == nil {
+		return false
+	}
+	st = withEntry(st, c)
+	return pinnedWidget(c, annotations, st, now) != "" || wellKnownWidget(c, st, now) != ""
+}
+
 func withEntry(st Stash, c StashChange) Stash {
 	out := maps.Clone(st)
 	if out == nil {

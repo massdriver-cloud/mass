@@ -195,7 +195,10 @@ func (m Model) replayTicker() string {
 	}
 	var items []string
 	now, prev := r.log.Events[max(r.pos-1, 0)].At, ""
-	for i := r.pos - 1; i >= 0 && i >= r.pos-4; i-- {
+	for i := r.pos - 1; i >= 0 && len(items) < 4; i-- {
+		if !onTicker(r.log.Events[i]) {
+			continue
+		}
 		ago := Ago(now, r.log.Events[i].At)
 		items = append(items, m.tickerItem(r.log.Events[i], ago != prev, now))
 		prev = ago

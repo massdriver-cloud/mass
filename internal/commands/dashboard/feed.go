@@ -155,8 +155,10 @@ func (m Model) applyStash(msg stashMsg) (Model, tea.Cmd) {
 func (m Model) takeStash(st Stash, news func(Scope) bool) Model {
 	var changes []StashChange
 	if news != nil {
+		now := m.cfg.Now()
 		for _, c := range st.Changes(m.stash) {
-			if _, ok := Newsworthy(c, m.snap.Annotations); ok && news(c.Scope) && m.graph.onMap(c.Scope) {
+			_, ok := Newsworthy(c, m.snap.Annotations)
+			if ok && news(c.Scope) && m.graph.onMap(c.Scope) && drawsStat(c, m.snap.Annotations, st, now) {
 				changes = append(changes, c)
 			}
 		}

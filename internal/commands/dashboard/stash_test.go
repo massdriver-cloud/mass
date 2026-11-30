@@ -258,9 +258,13 @@ func TestStashFeedShowsEmoji(t *testing.T) {
 	m := loaded(t, api, cfg, 200, 48)
 	api.stash[0] = text(inst("care-dev-app"), "md/v1/health", "down")
 	api.stash[0].UpdatedAt = fixedNow().Add(time.Second)
+	api.stash[2].UpdatedAt = fixedNow().Add(time.Second)
 	out := view(refreshed(t, m))
 	if !strings.Contains(out, "🩺 Care / Development · app ● down") || strings.Contains(out, "stash set") {
 		t.Errorf("the ticker should lead a health change with 🩺, not words:\n%s", out)
+	}
+	if strings.Contains(out, "queue") && strings.Contains(out, "max: 0") {
+		t.Errorf("a stat its widget cannot draw should stay off the ticker:\n%s", out)
 	}
 }
 

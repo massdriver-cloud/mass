@@ -621,21 +621,18 @@ func (m Model) applyEvents(msg eventsMsg) (Model, tea.Cmd) {
 	var fresh []Event
 	m, fresh = m.freshEvents(msg.log.Events)
 	slices.SortStableFunc(fresh, func(a, b Event) int { return b.At.Compare(a.At) })
-	// The ticker carries deployments and alarms; the stash feed adds stats,
-	// and the rest of the log is configuration.
-	shown := slices.DeleteFunc(slices.Clone(fresh), func(ev Event) bool { return !changesTheMap(ev.Type) })
-	m.events = append(shown, m.events...)
+	m.events = append(fresh, m.events...)
 	m.events = m.events[:min(len(m.events), eventsKept)]
-	m = m.recordEvents(shown)
+	m = m.recordEvents(fresh)
 	if msg.initial || m.replay.on {
 		return m, poll
 	}
-	flashes := make(map[string]Flash, len(m.flashes)+len(shown))
+	flashes := make(map[string]Flash, len(m.flashes)+len(fresh))
 	for id, f := range m.flashes {
 		flashes[id] = f
 	}
-	for _, ev := range shown {
-		if ev.EnvID != "" {
+	for _, ev := range fresh {
+		if ev.EnvID != "" && onTicker(ev) {
 			flashes[ev.EnvID] = Flash{Label: EventLabel(ev), Emoji: EventEmoji(ev.Type)}
 		}
 	}

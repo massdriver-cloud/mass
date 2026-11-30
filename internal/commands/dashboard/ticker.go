@@ -40,13 +40,13 @@ func (m Model) ticker() string {
 		live = styleFaint.Render("●")
 	}
 	head := live + styleMuted.Render(" LIVE")
-	if len(m.events) == 0 {
-		return head + "   " + styleFaint.Render("waiting for activity")
-	}
 	now := m.cfg.Now()
 	var items []string
 	prev := ""
 	for _, ev := range m.events {
+		if !onTicker(ev) {
+			continue
+		}
 		ago := Ago(now, ev.At)
 		items = append(items, m.tickerItem(ev, ago != prev, now))
 		prev = ago
@@ -54,7 +54,17 @@ func (m Model) ticker() string {
 			break
 		}
 	}
+	if len(items) == 0 {
+		return head + "   " + styleFaint.Render("waiting for activity")
+	}
 	return head + "   " + strings.Join(items, tickerSep())
+}
+
+// onTicker reports whether the ticker carries an event: deployments, alarms,
+// and the stats the stash feed lets through. The rest of the audit log is
+// configuration, kept for incident write-ups but too noisy to scroll by.
+func onTicker(ev Event) bool {
+	return changesTheMap(ev.Type) || strings.HasPrefix(ev.Type, "stash.")
 }
 
 // tickerSep has to stand out from the " · " inside an item, so each event's
@@ -82,11 +92,16 @@ func (m Model) tickerItem(ev Event, showAge bool, now time.Time) string {
 	if where != "" {
 		item += styleMuted.Render(" " + where)
 	}
+	detail := ev.Detail
+	// One emoji stands for several deployment events, so the words say which.
+	if m.cfg.Flashes != FlashWords && strings.HasPrefix(ev.Type, "deployment.") {
+		detail = strings.TrimSpace(detail + " " + EventLabel(ev))
+	}
 	switch {
 	case ev.Widget != "":
 		item += styleFaint.Render(" · ") + ev.Widget
-	case ev.Detail != "":
-		item += styleFaint.Render(" · " + ev.Detail)
+	case detail != "":
+		item += styleFaint.Render(" · " + detail)
 	}
 	if ev.Actor != "" {
 		item += styleFaint.Render(" · " + ev.Actor)
