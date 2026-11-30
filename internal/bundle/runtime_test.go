@@ -104,6 +104,11 @@ func TestCheckRuntimeConstraint(t *testing.T) {
 			wantErr: "remove 'app.runtime_constraint' from massdriver.yaml; mass sets it from 'app.runtime'",
 		},
 		{
+			name:    "application sets an empty app.runtime_constraint",
+			spec:    "app:\n  runtime: lambda@~1.2\n  runtime_constraint:\n",
+			wantErr: "remove 'app.runtime_constraint' from massdriver.yaml",
+		},
+		{
 			name:    "bundle without app.runtime sets app.runtime_constraint",
 			spec:    "app: {runtime_constraint: ~1.2}\n",
 			wantErr: "remove 'app.runtime_constraint' from massdriver.yaml",
@@ -283,7 +288,7 @@ app:
 		{
 			name:        "application sets app.runtime_constraint",
 			application: "name: app\nversion: 0.1.0\napp:\n  runtime: lambda@~1.2\n  runtime_constraint: ~1.3\n",
-			wantErr:     "may only set runtime, envs, and secrets under 'app'; remove: runtime_constraint",
+			wantErr:     "remove 'app.runtime_constraint' from massdriver.yaml",
 		},
 		{
 			name:        "application sets a runtime-owned key",

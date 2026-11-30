@@ -150,6 +150,9 @@ func MergeApplication(runtime, application map[string]any, ref RuntimeRef) (map[
 	if err := validateApplicationKeys(application); err != nil {
 		return nil, nil, err
 	}
+	if err := CheckRuntimeConstraint(application); err != nil {
+		return nil, nil, err
+	}
 	if ProvidesRuntimeValue(application) {
 		return nil, nil, errors.New("a bundle cannot both provide `runtime` and set `app.runtime`; applications cannot run on other applications")
 	}
