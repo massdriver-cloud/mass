@@ -163,9 +163,10 @@ func FollowEnvironment(ctx context.Context, api FollowAPI, envID string, w io.Wr
 }
 
 type followed struct {
-	instanceID string
-	status     string
-	tailing    bool
+	instanceID   string
+	status       string
+	tailing      bool
+	failedResync int
 }
 
 // Only FollowEnvironment's loop touches a follower; the tail goroutines
@@ -219,9 +220,9 @@ func (f *follower) handle(ctx context.Context, d *types.Deployment) {
 	}
 }
 
-// read retries briefly, since a read can fail while the API restarts and a
-// finished deployment gets no further event to retry it.
 func (f *follower) read(ctx context.Context, depID string) *types.Deployment {
+	// A read can fail while the API restarts, and a finished deployment
+	// gets no further event to retry it.
 	for attempt := range readAttempts {
 		if dep, err := f.api.GetDeployment(ctx, depID); err == nil {
 			return dep
@@ -237,13 +238,14 @@ func (f *follower) read(ctx context.Context, depID string) *types.Deployment {
 	return nil
 }
 
-const readAttempts = 3
+const (
+	readAttempts     = 3
+	maxFailedResyncs = 5
+)
 
 // FollowReadRetry is the wait between attempts to read a deployment.
 var FollowReadRetry = time.Second
 
-// tail streams the deployment's logs, even when it has already finished.
-// A tail that fails prints one line and leaves the other tails running.
 func (f *follower) tail(ctx context.Context, depID, instanceID string) {
 	prefixWriter := f.sink.For(instanceID)
 	f.tails.Add(1)
@@ -266,8 +268,19 @@ func (f *follower) resync(ctx context.Context) {
 		if _, isActive := f.active[depID]; !isActive && entry.tailing {
 			continue
 		}
-		if dep, err := f.api.GetDeployment(ctx, depID); err == nil {
+		dep, err := f.api.GetDeployment(ctx, depID)
+		if err == nil {
+			entry.failedResync = 0
+			f.seen[depID] = entry
 			f.handle(ctx, dep)
+			continue
+		}
+		// A deployment that cannot be read, for example one that was
+		// deleted, would otherwise keep the follow open forever.
+		entry.failedResync++
+		f.seen[depID] = entry
+		if entry.failedResync >= maxFailedResyncs {
+			delete(f.active, depID)
 		}
 	}
 	for _, inst := range f.insts {

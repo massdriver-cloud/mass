@@ -305,6 +305,14 @@ func TestFollowEnvironment_Outcomes(t *testing.T) {
 			wantOut: []string{"[ecomm-prod-app] app ready\n"},
 		},
 		{
+			name: "a deployment that can never be read ends the follow",
+			setup: func(api *stubFollowAPI) {
+				api.depGetErr = errors.New("deployment not found")
+				api.events <- &types.DeploymentEvent{Deployment: types.Deployment{ID: "dep-db-1", Status: "RUNNING"}}
+			},
+			wantErr: "1 deployment(s) did not complete: deployment dep-db-1 RUNNING",
+		},
+		{
 			name: "a failed read of a finished deployment is retried",
 			setup: func(api *stubFollowAPI) {
 				api.getFailures = 2
