@@ -155,8 +155,10 @@ func (m Model) applyStash(msg stashMsg) (Model, tea.Cmd) {
 func (m Model) takeStash(st Stash, news func(Scope) bool) Model {
 	var changes []StashChange
 	if news != nil {
+		now := m.cfg.Now()
 		for _, c := range st.Changes(m.stash) {
-			if _, ok := Newsworthy(c, m.snap.Annotations); ok && news(c.Scope) {
+			_, ok := Newsworthy(c, m.snap.Annotations)
+			if ok && news(c.Scope) && m.graph.onMap(c.Scope) && drawsStat(c, m.snap.Annotations, st, now) {
 				changes = append(changes, c)
 			}
 		}
@@ -176,10 +178,11 @@ func (m Model) takeStash(st Stash, news func(Scope) bool) Model {
 	for _, c := range changes {
 		ev := m.graph.StashEvent(c, m.snap.Annotations, m.stash, now)
 		ev.Emoji, _ = Newsworthy(c, m.snap.Annotations)
+		ev.Stat = true
 		fresh = append(fresh, ev)
 		ids[ev.ID] = true
 		if ev.EnvID != "" && !m.replay.on {
-			flashes[ev.EnvID] = Flash{Label: c.Key, Emoji: ev.Emoji}
+			flashes[ev.EnvID] = Flash{Label: statWords[ev.Emoji], Emoji: ev.Emoji}
 		}
 	}
 	m.flashes = flashes

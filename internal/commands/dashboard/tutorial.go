@@ -226,7 +226,7 @@ var demoFlashes = []Event{
 	{Type: "deployment.completed", EnvID: demoNetwork, Detail: "provision", Actor: "kai"},
 	{Type: "deployment.failed", EnvID: demoData, Detail: "provision"},
 	{Type: "alarm.fired", EnvID: demoStore, Detail: "CPU above 90%"},
-	{Type: "stash.set", EnvID: demoStaging, Detail: "release = v42"},
+	{Type: "stash.set", EnvID: demoStaging, Detail: "api ● degraded", Emoji: "🩺", Stat: true},
 }
 
 var tutorialSteps = []tutorialStep{
@@ -332,13 +332,13 @@ var tutorialSteps = []tutorialStep{
 		text: "Where something happens, the environment ripples and an emoji rises from it. --flashes words shows " +
 			"the event's name instead, and --flashes off only the ripple.",
 		marks: func(Keymap) []string {
-			return []string{"🚀 deploy started  ✅ deploy finished  💥 deploy failed", "🚨 alarm  📌 stash key set"}
+			return []string{"🚀 deploy started  ✅ deploy finished  💥 deploy failed", "🚨 alarm  🩺 📊 📈 health, usage, traffic"}
 		},
 	},
 	{
 		title: "Ticker", events: demoFlashes,
-		text: "The line under the map follows the audit log, newest first: each event's emoji, how long ago, where, " +
-			"what, and who. Stash changes join it as they arrive. {map.replay} replays the audit log onto the map, from five " +
+		text: "The line under the map carries deployments and alarms from the audit log, newest first: each event's emoji, how long ago, where, " +
+			"what, and who. Health, usage, and traffic join it as they change. {map.replay} replays the audit log onto the map, from five " +
 			"minutes to a day back.",
 	},
 	{

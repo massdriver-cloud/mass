@@ -17,6 +17,11 @@ import (
 
 const tickerRoom = 60
 
+var statWidgets = []string{WidgetHealth, WidgetUsage, WidgetTraffic}
+
+// statWords names a stat by its emoji, for --flashes words.
+var statWords = map[string]string{"🩺": "health", "📊": "usage", "📈": "traffic"}
+
 const (
 	usageBarCells  = 10
 	maxHeaderLinks = 8
@@ -42,6 +47,16 @@ func TickerWidget(c StashChange, annotations []Annotation, st Stash, now time.Ti
 		return styleFaint.Render(clip(v, tickerRoom))
 	}
 	return styleFaint.Render(clip(clean(c.Key), tickerRoom))
+}
+
+// drawsStat reports whether a set value draws as its widget. One that does
+// not would show as its raw value or key, which says nothing to a person.
+func drawsStat(c StashChange, annotations []Annotation, st Stash, now time.Time) bool {
+	if c.Entry == nil {
+		return false
+	}
+	st = withEntry(st, c)
+	return pinnedWidget(c, annotations, st, now) != "" || wellKnownWidget(c, st, now) != ""
 }
 
 func withEntry(st Stash, c StashChange) Stash {
@@ -81,12 +96,17 @@ func pinnedWidget(c StashChange, annotations []Annotation, st Stash, now time.Ti
 }
 
 // Newsworthy reports whether a stash change belongs on the ticker, and the
-// emoji it rises as: only keys a widget draws, well-known or pinned by an
-// annotation, are news. Other keys are a script's own bookkeeping.
+// emoji it rises as: only a value set on a stat a widget draws — health,
+// usage, or traffic, well-known or pinned by an annotation — is news.
+// Banners and links are configuration, other keys are a script's own
+// bookkeeping, and a deletion is most often a TTL running out.
 func Newsworthy(c StashChange, annotations []Annotation) (string, bool) {
-	for _, spec := range widgetSpecs {
-		if spec.key == c.Key {
-			return StashEmoji(c.Key, c.Entry == nil), true
+	if c.Entry == nil {
+		return "", false
+	}
+	for _, surface := range statWidgets {
+		if widgetSpecs[surface].key == c.Key {
+			return StashEmoji(c.Key, false), true
 		}
 	}
 	for _, a := range annotations {
@@ -94,8 +114,8 @@ func Newsworthy(c StashChange, annotations []Annotation) (string, bool) {
 			continue
 		}
 		for _, surface := range a.Surfaces {
-			if spec, ok := widgetSpecs[surface]; ok {
-				return StashEmoji(spec.key, c.Entry == nil), true
+			if slices.Contains(statWidgets, surface) {
+				return StashEmoji(widgetSpecs[surface].key, false), true
 			}
 		}
 	}

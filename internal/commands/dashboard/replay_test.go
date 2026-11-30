@@ -118,6 +118,24 @@ func TestReplayPicker(t *testing.T) {
 	}
 }
 
+func TestReplayTickerCarriesOnlyDeploymentsAndAlarms(t *testing.T) {
+	at := fixedNow().Add(-30 * time.Minute)
+	api := withHistory([]dashboard.Event{
+		{ID: "1", Type: "deployment.failed", EnvID: "billing-dev", At: at, Detail: "provision"},
+		{ID: "2", Type: "stash.set", EnvID: "care-dev", At: at.Add(time.Minute), Detail: "md/v1/banner = Load test"},
+		{ID: "3", Type: "instance.created", EnvID: "care-dev", At: at.Add(2 * time.Minute)},
+	}, nil)
+	out := view(replayed(t, api, []string{"enter"}, 10))
+	if !strings.Contains(out, "deployment failed") {
+		t.Errorf("replay should carry the deployment:\n%s", out)
+	}
+	for _, hidden := range []string{"md/v1/banner", "stash set", "instance created"} {
+		if strings.Contains(out, hidden) {
+			t.Errorf("replay should leave %q off the ticker and the map:\n%s", hidden, out)
+		}
+	}
+}
+
 func TestReplayTruncated(t *testing.T) {
 	api := withHistory([]dashboard.Event{{ID: "1"}, {ID: "2"}, {ID: "3"}}, nil)
 	api.truncated = true

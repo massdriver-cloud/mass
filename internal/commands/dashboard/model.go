@@ -632,7 +632,7 @@ func (m Model) applyEvents(msg eventsMsg) (Model, tea.Cmd) {
 		flashes[id] = f
 	}
 	for _, ev := range fresh {
-		if ev.EnvID != "" {
+		if ev.EnvID != "" && onTicker(ev) {
 			flashes[ev.EnvID] = Flash{Label: EventLabel(ev), Emoji: EventEmoji(ev.Type)}
 		}
 	}

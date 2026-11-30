@@ -317,6 +317,19 @@ func (g *Graph) envOfScope(s Scope) string {
 	return ""
 }
 
+// onMap reports whether a scope's change has a place on the map to point
+// to; a stat for an instance out of view would scroll by with no location.
+func (g *Graph) onMap(s Scope) bool {
+	switch s.Kind {
+	case stash.ScopeInstance:
+		return g.Instance(s.ID) != nil
+	case stash.ScopeDeployment:
+		return false
+	case stash.ScopeProject, stash.ScopeEnvironment, stash.ScopeComponent:
+	}
+	return true
+}
+
 // StashEvent describes a stash change for the ticker, drawing its value
 // against the annotations and the stash it changed.
 func (g *Graph) StashEvent(c StashChange, annotations []Annotation, st Stash, at time.Time) Event {
@@ -328,6 +341,9 @@ func (g *Graph) StashEvent(c StashChange, annotations []Annotation, st Stash, at
 		ev.At = c.Entry.UpdatedAt
 	}
 	ev.Widget = TickerWidget(c, annotations, st, at)
+	if inst := g.Instance(c.Scope.ID); c.Scope.Kind == stash.ScopeInstance && inst != nil {
+		ev.Widget = ansi.Truncate(styleMuted.Render(shortInstance(inst))+" "+ev.Widget, tickerRoom, "…")
+	}
 	if ev.EnvID == "" && c.Entry != nil {
 		ev.Widget = ansi.Truncate(styleFaint.Render(string(c.Scope.Kind)+" "+c.Scope.ID+" · ")+ev.Widget, tickerRoom, "…")
 	}

@@ -143,6 +143,10 @@ func TestNewsworthy(t *testing.T) {
 		Kind: "WIDGET", Surfaces: []string{dashboard.WidgetUsage},
 		Inputs: dashboard.Values{"value": map[string]any{"scope": map[string]any{"instance": "care-dev-app"}, "key": "db/connections"}},
 	}}
+	pinnedLinks := []dashboard.Annotation{{
+		Kind: "WIDGET", Surfaces: []string{dashboard.WidgetLinks},
+		Inputs: dashboard.Values{"links": map[string]any{"scope": map[string]any{"instance": "care-dev-app"}, "key": "db/connections"}},
+	}}
 	tests := map[string]struct {
 		change      dashboard.StashChange
 		annotations []dashboard.Annotation
@@ -150,10 +154,13 @@ func TestNewsworthy(t *testing.T) {
 		ok          bool
 	}{
 		"well-known":       {change: set(text(app, "md/v1/health", "down")), want: "🩺", ok: true},
-		"well-known gone":  {change: dashboard.StashChange{Scope: app, Key: "md/v1/usage"}, want: "🗑", ok: true},
+		"well-known gone":  {change: dashboard.StashChange{Scope: app, Key: "md/v1/usage"}},
+		"links":            {change: set(object(env("care-dev"), "md/v1/links", dashboard.Values{"links": []any{}}))},
+		"banner":           {change: set(object(env("care-dev"), "md/v1/banner", dashboard.Values{"message": "migrating"}))},
 		"pinned":           {change: set(text(app, "db/connections", "37")), annotations: pinned, want: "📊", ok: true},
 		"a script's own":   {change: set(text(app, "sent_today", "41"))},
 		"pinned elsewhere": {change: set(text(inst("billing-dev-app"), "db/connections", "37")), annotations: pinned},
+		"pinned to links":  {change: set(text(app, "db/connections", "37")), annotations: pinnedLinks},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {

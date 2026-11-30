@@ -40,25 +40,39 @@ func (m Model) ticker() string {
 		live = styleFaint.Render("●")
 	}
 	head := live + styleMuted.Render(" LIVE")
-	if len(m.events) == 0 {
-		return head + "   " + styleFaint.Render("waiting for activity")
-	}
 	now := m.cfg.Now()
 	var items []string
+	prev := ""
 	for _, ev := range m.events {
-		items = append(items, m.tickerItem(ev, now))
+		if !onTicker(ev) {
+			continue
+		}
+		ago := Ago(now, ev.At)
+		items = append(items, m.tickerItem(ev, ago != prev, now))
+		prev = ago
 		if lipgloss.Width(head+"   "+strings.Join(items, tickerSep())) > m.width {
 			break
 		}
 	}
+	if len(items) == 0 {
+		return head + "   " + styleFaint.Render("waiting for activity")
+	}
 	return head + "   " + strings.Join(items, tickerSep())
+}
+
+// onTicker reports whether the ticker carries an event: deployments, alarms,
+// and the stats the stash feed lets through. The rest of the audit log is
+// configuration, kept for incident write-ups but too noisy to scroll by.
+func onTicker(ev Event) bool {
+	return changesTheMap(ev.Type) || ev.Stat
 }
 
 // tickerSep has to stand out from the " · " inside an item, so each event's
 // end is plain to see.
 func tickerSep() string { return styleMuted.Render("  │  ") }
 
-func (m Model) tickerItem(ev Event, now time.Time) string {
+// tickerItem leaves the age off an item as old as the one before it.
+func (m Model) tickerItem(ev Event, showAge bool, now time.Time) string {
 	text := EventLabel(ev)
 	if m.cfg.Flashes != FlashWords {
 		text = cmp.Or(ev.Emoji, EventEmoji(ev.Type))
@@ -71,15 +85,23 @@ func (m Model) tickerItem(ev Event, now time.Time) string {
 	if m.graph != nil && ev.EnvID != "" {
 		where = envLabel(m.graph, ev.EnvID)
 	}
-	item := styleFaint.Render(Ago(now, ev.At)) + " " + label
+	item := label
+	if showAge {
+		item = styleFaint.Render(Ago(now, ev.At)) + " " + label
+	}
 	if where != "" {
 		item += styleMuted.Render(" " + where)
+	}
+	detail := ev.Detail
+	// One emoji stands for several deployment events, so the words say which.
+	if m.cfg.Flashes != FlashWords && strings.HasPrefix(ev.Type, "deployment.") {
+		detail = strings.TrimSpace(detail + " " + EventLabel(ev))
 	}
 	switch {
 	case ev.Widget != "":
 		item += styleFaint.Render(" · ") + ev.Widget
-	case ev.Detail != "":
-		item += styleFaint.Render(" · " + ev.Detail)
+	case detail != "":
+		item += styleFaint.Render(" · " + detail)
 	}
 	if ev.Actor != "" {
 		item += styleFaint.Render(" · " + ev.Actor)

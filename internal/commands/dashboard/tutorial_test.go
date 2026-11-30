@@ -39,8 +39,8 @@ func TestTutorialSteps(t *testing.T) {
 		{"Notes and links", "ecomm-prod", []string{"Only you see your notes", "✎ On call: #storefront-oncall", "↗ Runbook"}},
 		{"Out of view", "data-lake", []string{"past the edge", "🔭"}},
 		{"No access", "secops-vault", []string{"you cannot view", "no access", "◌"}},
-		{"Flashes", "secops-vault", []string{"ripples", "🚀 deploy started", "📌 stash key set", "just now 🚀 Data Platform / ml"}},
-		{"Ticker", "secops-vault", []string{"follows the audit log", "LIVE"}},
+		{"Flashes", "secops-vault", []string{"ripples", "🚀 deploy started", "🩺 📊 📈 health, usage, traffic", "just now 🚀 Data Platform / ml · provision deployment started · mia"}},
+		{"Ticker", "secops-vault", []string{"deployments and alarms", "LIVE"}},
 		{"Side panel", "ecomm-prod", []string{"describes the selected environment", "90 columns"}},
 		{"Keys", "ecomm-prod", []string{"1-5 Constellation, Runtimes", "/ find an environment", "w write up an incident", "? every key"}},
 	}

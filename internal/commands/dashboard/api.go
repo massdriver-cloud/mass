@@ -79,6 +79,9 @@ type Event struct {
 	// Emoji stands for the event when its type alone can't say, as for a
 	// stash key.
 	Emoji string `json:"emoji,omitempty"`
+	// Stat marks a health, usage, or traffic value from the stash feed, which
+	// the ticker carries; the audit log's own stash events it does not.
+	Stat bool `json:"stat,omitempty"`
 }
 
 // Environment is one environment with the instances it holds.
