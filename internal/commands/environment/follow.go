@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -34,6 +36,9 @@ type FollowAPI interface {
 	ListInstances(ctx context.Context, environmentID string) ([]types.Instance, error)
 	StreamEnvironmentEvents(ctx context.Context, environmentID string) (*streaming.Stream[types.Event], error)
 	GetDeployment(ctx context.Context, id string) (*types.Deployment, error)
+	// LatestDeployment returns the instance's most recently created
+	// deployment, or nil when it has none.
+	LatestDeployment(ctx context.Context, instanceID string) (*types.Deployment, error)
 	TailLogs(ctx context.Context, deploymentID string, w io.Writer) error
 }
 
@@ -54,6 +59,19 @@ func (s sdkFollowAPI) GetDeployment(ctx context.Context, id string) (*types.Depl
 	return s.c.Deployments.Get(ctx, id)
 }
 
+func (s sdkFollowAPI) LatestDeployment(ctx context.Context, instanceID string) (*types.Deployment, error) {
+	page, err := s.c.Deployments.ListPage(ctx, deployments.ListInput{
+		InstanceID: instanceID,
+		SortBy:     deployments.SortByCreatedAt,
+		SortOrder:  deployments.SortDesc,
+		PageSize:   1,
+	})
+	if err != nil || len(page.Items) == 0 {
+		return nil, err
+	}
+	return &page.Items[0], nil
+}
+
 func (s sdkFollowAPI) TailLogs(ctx context.Context, deploymentID string, w io.Writer) error {
 	return s.c.Deployments.TailLogs(ctx, deploymentID, w)
 }
@@ -70,7 +88,12 @@ func (s sdkFollowAPI) TailLogs(ctx context.Context, deploymentID string, w io.Wr
 // Termination: when no deployments are active and no fresh
 // DeploymentEvents have arrived for [FollowQuietWindow], the watcher
 // exits. The environment deploys in dependency-ordered waves, so the
-// quiet window has to outlast the gap between waves.
+// quiet window has to outlast the gap between waves. It returns an
+// error naming every deployment that did not complete.
+//
+// Events sent while the event stream was reconnecting never arrive, and
+// an active deployment can go quiet for longer than the window. In both
+// cases the watcher reads the deployments' state from the API.
 func FollowEnvironment(ctx context.Context, api FollowAPI, envID string, w io.Writer) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -90,13 +113,17 @@ func FollowEnvironment(ctx context.Context, api FollowAPI, envID string, w io.Wr
 		return fmt.Errorf("subscribe to environment events for %s: %w", envID, err)
 	}
 
-	sink := newPrefixedSink(w, padWidth)
-	seen := map[string]struct{}{}
-	active := map[string]struct{}{}
-	lastActivity := time.Now()
+	f := &follower{
+		api:          api,
+		insts:        insts,
+		started:      time.Now(),
+		lastActivity: time.Now(),
+		sink:         newPrefixedSink(w, padWidth),
+		seen:         map[string]followed{},
+		active:       map[string]struct{}{},
+	}
 
-	var tails sync.WaitGroup
-	defer tails.Wait()
+	defer f.tails.Wait()
 
 	check := time.NewTicker(quietWindowTick(FollowQuietWindow))
 	defer check.Stop()
@@ -105,18 +132,19 @@ func FollowEnvironment(ctx context.Context, api FollowAPI, envID string, w io.Wr
 		select {
 		case ev, ok := <-events.C:
 			if !ok {
-				return streamEnded(events, envID)
+				return f.streamEnded(events, envID)
 			}
-			depEv, isDeploy := ev.(*types.DeploymentEvent)
-			if !isDeploy {
-				continue
+			if depEv, isDeploy := ev.(*types.DeploymentEvent); isDeploy {
+				f.lastActivity = time.Now()
+				f.handle(ctx, &depEv.Deployment)
 			}
-			lastActivity = time.Now()
-			handleDeploymentEvent(ctx, api, depEv, seen, active, sink, &tails)
+
+		case <-events.Resumed:
+			f.resync(ctx)
 
 		case <-check.C:
-			if len(active) == 0 && time.Since(lastActivity) >= FollowQuietWindow {
-				return nil
+			if f.quiet(ctx) {
+				return f.outcome()
 			}
 
 		case <-ctx.Done():
@@ -128,61 +156,135 @@ func FollowEnvironment(ctx context.Context, api FollowAPI, envID string, w io.Wr
 	}
 }
 
-func streamEnded(events *streaming.Stream[types.Event], envID string) error {
-	if err := events.Err(); err != nil {
-		return fmt.Errorf("environment events for %s: %w", envID, err)
-	}
-	return nil
+// followed is a deployment the watcher has seen.
+type followed struct {
+	instanceID string
+	status     string
 }
 
-// handleDeploymentEvent kicks off a tail goroutine the first time we
-// see a deployment and tracks whether it's still active. A deployment
-// that arrives already-terminal still gets its logs streamed — TailLogs
-// surfaces the historical batch and returns cleanly when the deployment
-// is past terminal.
+// follower holds the watcher's view of the rollout. Only FollowEnvironment's
+// loop touches it; the tail goroutines only write to the sink.
+type follower struct {
+	api          FollowAPI
+	insts        []types.Instance
+	started      time.Time
+	lastActivity time.Time
+	sink         *prefixedSink
+	seen         map[string]followed
+	active       map[string]struct{}
+	tails        sync.WaitGroup
+}
+
+// quiet reports whether the rollout is done: no active deployments and
+// nothing new for [FollowQuietWindow]. Active deployments that have been
+// quiet that long are read from the API in case their last event was lost.
+func (f *follower) quiet(ctx context.Context) bool {
+	if time.Since(f.lastActivity) < FollowQuietWindow {
+		return false
+	}
+	if len(f.active) == 0 {
+		return true
+	}
+	f.resync(ctx)
+	return false
+}
+
+// handle kicks off a tail goroutine the first time we see a deployment
+// and tracks whether it's still active. A deployment that arrives
+// already-terminal still gets its logs streamed — TailLogs surfaces the
+// historical batch and returns cleanly when the deployment is past
+// terminal.
 //
 // A tail that fails prints one line under its instance's prefix and does
 // not stop the follow: the other deployments in the rollout keep their
 // tails.
-func handleDeploymentEvent(
-	ctx context.Context,
-	api FollowAPI,
-	depEv *types.DeploymentEvent,
-	seen, active map[string]struct{},
-	sink *prefixedSink,
-	tails *sync.WaitGroup,
-) {
-	depID := depEv.Deployment.ID
+func (f *follower) handle(ctx context.Context, d *types.Deployment) {
+	depID := d.ID
 	if depID == "" {
 		return
 	}
 
-	if _, taken := seen[depID]; !taken {
-		seen[depID] = struct{}{}
-
+	entry, taken := f.seen[depID]
+	if !taken {
 		// Need the instance id to label this deployment's log lines.
 		// The event payload trims it for bandwidth; one round-trip per
 		// new deployment is cheap.
-		dep, getErr := api.GetDeployment(ctx, depID)
+		dep, getErr := f.api.GetDeployment(ctx, depID)
 		if getErr != nil || dep.Instance == nil {
+			f.seen[depID] = followed{status: d.Status}
 			return
 		}
-		prefixWriter := sink.For(dep.Instance.ID)
+		entry.instanceID = dep.Instance.ID
+		prefixWriter := f.sink.For(dep.Instance.ID)
 
-		tails.Add(1)
+		f.tails.Add(1)
 		go func() {
-			defer tails.Done()
-			if tailErr := api.TailLogs(ctx, depID, prefixWriter); tailErr != nil && ctx.Err() == nil {
+			defer f.tails.Done()
+			if tailErr := f.api.TailLogs(ctx, depID, prefixWriter); tailErr != nil && ctx.Err() == nil {
 				fmt.Fprintf(prefixWriter, "stopped following deployment %s: %v\n", depID, tailErr)
 			}
 		}()
 	}
+	entry.status = d.Status
+	f.seen[depID] = entry
 
-	if deployments.IsTerminal(depEv.Deployment.Status) {
-		delete(active, depID)
+	if deployments.IsTerminal(d.Status) {
+		delete(f.active, depID)
 	} else {
-		active[depID] = struct{}{}
+		f.active[depID] = struct{}{}
 	}
+}
+
+// resync reads from the API what the event stream may have missed: the
+// status of each active deployment, and any deployment created since the
+// watcher started that it has not seen. A failed read leaves that
+// deployment as it was, to be read again on the next resync.
+func (f *follower) resync(ctx context.Context) {
+	f.lastActivity = time.Now()
+	for depID := range f.active {
+		if dep, err := f.api.GetDeployment(ctx, depID); err == nil {
+			f.handle(ctx, dep)
+		}
+	}
+	for _, inst := range f.insts {
+		dep, err := f.api.LatestDeployment(ctx, inst.ID)
+		if err != nil || dep == nil || dep.CreatedAt.Before(f.started) {
+			continue
+		}
+		if _, taken := f.seen[dep.ID]; !taken {
+			f.handle(ctx, dep)
+		}
+	}
+}
+
+// streamEnded returns the event stream's error, or the rollout's outcome
+// when the server ended the stream.
+func (f *follower) streamEnded(events *streaming.Stream[types.Event], envID string) error {
+	if err := events.Err(); err != nil {
+		return fmt.Errorf("environment events for %s: %w", envID, err)
+	}
+	return f.outcome()
+}
+
+// outcome reports every followed deployment that ended in a status other
+// than COMPLETED.
+func (f *follower) outcome() error {
+	var failed []string
+	for depID, d := range f.seen {
+		if d.status == string(deployments.StatusCompleted) {
+			continue
+		}
+		name := d.instanceID
+		if name == "" {
+			name = "deployment " + depID
+		}
+		failed = append(failed, fmt.Sprintf("%s %s", name, d.status))
+	}
+	if len(failed) == 0 {
+		return nil
+	}
+	slices.Sort(failed)
+	return fmt.Errorf("%d deployment(s) did not complete: %s", len(failed), strings.Join(failed, ", "))
 }
 
 // quietWindowTick chooses how often to check the termination condition.

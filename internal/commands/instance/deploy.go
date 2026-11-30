@@ -192,7 +192,8 @@ func interpolateParams(params map[string]any, warnings io.Writer) (map[string]an
 
 // waitForDeployment polls the deployment until it reaches a terminal state,
 // printing each status check to stdout. Returns the final Deployment on success
-// or an error on FAILED/ABORTED/REJECTED.
+// or an error on FAILED/ABORTED/REJECTED. A timeout of zero waits until the
+// deployment finishes or ctx ends.
 func waitForDeployment(ctx context.Context, api DeployAPI, id string, timeout time.Duration) (*types.Deployment, error) {
 	deadline := time.Now().Add(timeout)
 	for {
@@ -211,7 +212,7 @@ func waitForDeployment(ctx context.Context, api DeployAPI, id string, timeout ti
 			return final, terminalErr
 		}
 
-		if time.Now().After(deadline) {
+		if timeout > 0 && time.Now().After(deadline) {
 			return nil, fmt.Errorf("timed out waiting for deployment %s", id)
 		}
 
@@ -228,7 +229,9 @@ func waitForDeployment(ctx context.Context, api DeployAPI, id string, timeout ti
 // credentials can't open the streaming websocket (basic-auth /
 // service-account), the call falls back to status polling — the deploy was
 // created successfully, so the user shouldn't see a non-zero exit just
-// because their auth doesn't support live tailing.
+// because their auth doesn't support live tailing. A tail that fails
+// partway also falls back to polling, so the exit code still reports how
+// the deployment ended.
 func waitForDeploymentWithLogs(ctx context.Context, api DeployAPI, id string, w io.Writer) (*types.Deployment, error) {
 	err := api.TailLogs(ctx, id, w)
 	if errors.Is(err, deployments.ErrStreamingRequiresPAT) {
@@ -239,7 +242,8 @@ func waitForDeploymentWithLogs(ctx context.Context, api DeployAPI, id string, w 
 		return nil, err
 	}
 	if err != nil {
-		return nil, fmt.Errorf("tail logs for deployment %s: %w", id, err)
+		fmt.Fprintf(os.Stderr, "warning: stopped streaming logs for deployment %s: %v; polling its status until it finishes\n", id, err)
+		return waitForDeployment(ctx, api, id, 0)
 	}
 
 	// TailLogs returned cleanly, meaning the deployment is terminal. Fetch the

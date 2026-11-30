@@ -306,12 +306,27 @@ func TestRunDeployFailsWhenDeploymentFails(t *testing.T) {
 	}
 }
 
-func TestRunDeployReportsTailError(t *testing.T) {
-	api := newDeployFake(map[string]any{"size": "small"}, "COMPLETED")
-	api.tailErr = errors.New("absinthe socket closed")
+func TestRunDeployPollsWhenTheLogTailFails(t *testing.T) {
+	instance.DeploymentStatusSleep = 0 //nolint:reassign // intentionally overriding sleep duration in tests
 
-	_, err := instance.RunDeploy(t.Context(), api, "ecomm-prod-cache", instance.DeployOptions{LogWriter: io.Discard})
-	if err == nil || err.Error() != "tail logs for deployment dep-1: absinthe socket closed" {
-		t.Errorf("err = %v, want the tail error with the deployment ID", err)
+	for status, wantErr := range map[string]string{
+		"COMPLETED": "",
+		"FAILED":    "deployment dep-1 in status FAILED",
+	} {
+		t.Run(status, func(t *testing.T) {
+			api := newDeployFake(map[string]any{"size": "small"}, status)
+			api.tailErr = errors.New("absinthe socket closed")
+
+			dep, err := instance.RunDeploy(t.Context(), api, "ecomm-prod-cache", instance.DeployOptions{LogWriter: io.Discard})
+			if wantErr == "" && err != nil {
+				t.Fatalf("RunDeploy: %v", err)
+			}
+			if wantErr != "" && (err == nil || err.Error() != wantErr) {
+				t.Fatalf("err = %v, want %q", err, wantErr)
+			}
+			if dep.Status != status {
+				t.Errorf("status = %s, want %s", dep.Status, status)
+			}
+		})
 	}
 }
