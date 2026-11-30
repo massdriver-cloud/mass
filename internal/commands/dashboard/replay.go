@@ -194,8 +194,11 @@ func (m Model) replayTicker() string {
 		parts = append(parts, styleUpgrade.Render(fmt.Sprintf("newest %d only", len(r.log.Events))))
 	}
 	var items []string
+	now, prev := r.log.Events[max(r.pos-1, 0)].At, ""
 	for i := r.pos - 1; i >= 0 && i >= r.pos-4; i-- {
-		items = append(items, m.tickerItem(r.log.Events[i], r.log.Events[max(r.pos-1, 0)].At))
+		ago := Ago(now, r.log.Events[i].At)
+		items = append(items, m.tickerItem(r.log.Events[i], ago != prev, now))
+		prev = ago
 	}
 	if len(items) > 0 {
 		parts = append(parts, strings.Join(items, tickerSep()))

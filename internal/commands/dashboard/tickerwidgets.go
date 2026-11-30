@@ -17,6 +17,8 @@ import (
 
 const tickerRoom = 60
 
+var statWidgets = []string{WidgetHealth, WidgetUsage, WidgetTraffic}
+
 const (
 	usageBarCells  = 10
 	maxHeaderLinks = 8
@@ -81,12 +83,17 @@ func pinnedWidget(c StashChange, annotations []Annotation, st Stash, now time.Ti
 }
 
 // Newsworthy reports whether a stash change belongs on the ticker, and the
-// emoji it rises as: only keys a widget draws, well-known or pinned by an
-// annotation, are news. Other keys are a script's own bookkeeping.
+// emoji it rises as: only a value set on a stat a widget draws — health,
+// usage, or traffic, well-known or pinned by an annotation — is news.
+// Banners and links are configuration, other keys are a script's own
+// bookkeeping, and a deletion is most often a TTL running out.
 func Newsworthy(c StashChange, annotations []Annotation) (string, bool) {
-	for _, spec := range widgetSpecs {
-		if spec.key == c.Key {
-			return StashEmoji(c.Key, c.Entry == nil), true
+	if c.Entry == nil {
+		return "", false
+	}
+	for _, surface := range statWidgets {
+		if widgetSpecs[surface].key == c.Key {
+			return StashEmoji(c.Key, false), true
 		}
 	}
 	for _, a := range annotations {
@@ -94,8 +101,8 @@ func Newsworthy(c StashChange, annotations []Annotation) (string, bool) {
 			continue
 		}
 		for _, surface := range a.Surfaces {
-			if spec, ok := widgetSpecs[surface]; ok {
-				return StashEmoji(spec.key, c.Entry == nil), true
+			if slices.Contains(statWidgets, surface) {
+				return StashEmoji(widgetSpecs[surface].key, false), true
 			}
 		}
 	}

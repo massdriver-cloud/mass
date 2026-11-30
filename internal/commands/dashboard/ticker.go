@@ -45,8 +45,11 @@ func (m Model) ticker() string {
 	}
 	now := m.cfg.Now()
 	var items []string
+	prev := ""
 	for _, ev := range m.events {
-		items = append(items, m.tickerItem(ev, now))
+		ago := Ago(now, ev.At)
+		items = append(items, m.tickerItem(ev, ago != prev, now))
+		prev = ago
 		if lipgloss.Width(head+"   "+strings.Join(items, tickerSep())) > m.width {
 			break
 		}
@@ -58,7 +61,8 @@ func (m Model) ticker() string {
 // end is plain to see.
 func tickerSep() string { return styleMuted.Render("  │  ") }
 
-func (m Model) tickerItem(ev Event, now time.Time) string {
+// tickerItem leaves the age off an item as old as the one before it.
+func (m Model) tickerItem(ev Event, showAge bool, now time.Time) string {
 	text := EventLabel(ev)
 	if m.cfg.Flashes != FlashWords {
 		text = cmp.Or(ev.Emoji, EventEmoji(ev.Type))
@@ -71,7 +75,10 @@ func (m Model) tickerItem(ev Event, now time.Time) string {
 	if m.graph != nil && ev.EnvID != "" {
 		where = envLabel(m.graph, ev.EnvID)
 	}
-	item := styleFaint.Render(Ago(now, ev.At)) + " " + label
+	item := label
+	if showAge {
+		item = styleFaint.Render(Ago(now, ev.At)) + " " + label
+	}
 	if where != "" {
 		item += styleMuted.Render(" " + where)
 	}

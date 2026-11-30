@@ -156,7 +156,7 @@ func (m Model) takeStash(st Stash, news func(Scope) bool) Model {
 	var changes []StashChange
 	if news != nil {
 		for _, c := range st.Changes(m.stash) {
-			if _, ok := Newsworthy(c, m.snap.Annotations); ok && news(c.Scope) {
+			if _, ok := Newsworthy(c, m.snap.Annotations); ok && news(c.Scope) && m.graph.onMap(c.Scope) {
 				changes = append(changes, c)
 			}
 		}

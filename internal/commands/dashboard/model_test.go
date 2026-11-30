@@ -193,7 +193,7 @@ func TestModelEvents(t *testing.T) {
 		{Events: []dashboard.Event{{ID: "old", Type: "instance.created", EnvID: "care-dev", At: fixedNow().Add(-time.Hour / 2)}}},
 		{Events: []dashboard.Event{{ID: "old", Type: "instance.created", EnvID: "care-dev", At: fixedNow().Add(-time.Hour / 2)}, newest}},
 		{Events: []dashboard.Event{
-			{ID: "late", Type: "secret.set", At: fixedNow().Add(-10 * time.Second)},
+			{ID: "late", Type: "alarm.fired", At: fixedNow().Add(-10 * time.Second)},
 			newest,
 			{ID: "burst", Type: "instance.updated", EnvID: "care-dev", At: fixedNow()},
 		}, Truncated: true},
@@ -213,10 +213,8 @@ func TestModelEvents(t *testing.T) {
 			len(api.statusReads), len(api.envReads))
 	}
 	out := view(model)
-	for _, want := range []string{"just now deployment completed Billing / Development · provision · ana", "30m instance created Care / Development"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("ticker is missing %q:\n%s", want, out)
-		}
+	if !strings.Contains(out, "LIVE just now alarm fired │ deployment completed Billing / Development · provision · ana") {
+		t.Errorf("ticker is missing the deployment:\n%s", out)
 	}
 	ticker := ""
 	for _, line := range strings.Split(ansi.Strip(model.View()), "\n") {
@@ -224,16 +222,19 @@ func TestModelEvents(t *testing.T) {
 			ticker = line
 		}
 	}
-	if strings.Count(ticker, "instance created") != 1 || strings.Count(ticker, "deployment completed") != 1 {
+	if strings.Count(ticker, "deployment completed") != 1 {
 		t.Errorf("an event read twice should show once:\n%s", ticker)
 	}
-	if !strings.Contains(ticker, "deployment completed Billing / Development · provision · ana  │  ") {
+	if strings.Contains(ticker, "instance created") || strings.Contains(ticker, "instance updated") {
+		t.Errorf("only deployments and alarms belong on the ticker:\n%s", ticker)
+	}
+	if !strings.Contains(ticker, "alarm fired  │  deployment completed Billing / Development · provision · ana") {
 		t.Errorf("events on the ticker should be set apart by a bar:\n%s", ticker)
 	}
-	if !strings.Contains(ticker, "secret set") {
+	if !strings.Contains(ticker, "alarm fired") {
 		t.Errorf("an event committed after newer ones were read should still show:\n%s", ticker)
 	}
-	if !strings.Contains(out, "instance updated") || !strings.Contains(out, "more than 1 events since the last check") {
+	if !strings.Contains(out, "more than 1 events since the last check") {
 		t.Errorf("a poll cut short past what was already read should show its events and say it was cut short:\n%s", out)
 	}
 
