@@ -163,7 +163,7 @@ func TestResolveScope_NeitherIsNotFound(t *testing.T) {
 
 func TestRunGet(t *testing.T) {
 	api := &fakeAPI{entries: map[string]types.StashEntry{
-		"db/hostname": {Key: "db/hostname", Label: "Database hostname", Value: ptr("db.internal"), Format: "TEXT"},
+		"db/hostname": {Scope: types.StashScope{Kind: types.StashScopeProject, ID: "api"}, Key: "db/hostname", Label: "Database hostname", Value: ptr("db.internal"), Format: "TEXT"},
 		"password":    {Key: "password", Sensitive: true, Format: "TEXT"},
 	}}
 
@@ -175,7 +175,7 @@ func TestRunGet(t *testing.T) {
 		wantErr string
 	}{
 		{name: "raw value", address: "api.db/hostname", output: "text", want: "db.internal"},
-		{name: "json entry", address: "api.db/hostname", output: "json", want: "{\n  \"key\": \"db/hostname\",\n  \"label\": \"Database hostname\",\n  \"value\": \"db.internal\",\n  \"format\": \"TEXT\",\n  \"immutable\": false,\n  \"sensitive\": false\n}\n"},
+		{name: "json entry", address: "api.db/hostname", output: "json", want: "{\n  \"scope\": {\n    \"kind\": \"project\",\n    \"id\": \"api\"\n  },\n  \"key\": \"db/hostname\",\n  \"label\": \"Database hostname\",\n  \"value\": \"db.internal\",\n  \"format\": \"TEXT\",\n  \"immutable\": false,\n  \"sensitive\": false\n}\n"},
 		{name: "redacted", address: "api.password", output: "text", wantErr: "password is sensitive: reading it needs stash:export on project:api"},
 		{name: "missing", address: "api.nope", output: "text", wantErr: "not found"},
 	}

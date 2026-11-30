@@ -3,6 +3,7 @@ package instance_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"reflect"
 	"strings"
@@ -31,6 +32,8 @@ type fakeDeployAPI struct {
 
 	finalDeployment  *types.Deployment
 	getDeploymentErr error
+
+	tailErr error
 }
 
 func (f *fakeDeployAPI) GetInstance(_ context.Context, id string) (*types.Instance, error) {
@@ -72,8 +75,7 @@ func (f *fakeDeployAPI) GetDeployment(_ context.Context, _ string) (*types.Deplo
 }
 
 func (f *fakeDeployAPI) TailLogs(_ context.Context, _ string, _ io.Writer) error {
-	// Not used by these tests (none set LogWriter).
-	return nil
+	return f.tailErr
 }
 
 // newDeployFake spins up a fake wired for the happy-path shape: one instance
@@ -301,5 +303,15 @@ func TestRunDeployFailsWhenDeploymentFails(t *testing.T) {
 
 	if _, err := instance.RunDeploy(t.Context(), api, "ecomm-prod-cache", instance.DeployOptions{}); err == nil {
 		t.Fatal("expected error, got nil")
+	}
+}
+
+func TestRunDeployReportsTailError(t *testing.T) {
+	api := newDeployFake(map[string]any{"size": "small"}, "COMPLETED")
+	api.tailErr = errors.New("absinthe socket closed")
+
+	_, err := instance.RunDeploy(t.Context(), api, "ecomm-prod-cache", instance.DeployOptions{LogWriter: io.Discard})
+	if err == nil || err.Error() != "tail logs for deployment dep-1: absinthe socket closed" {
+		t.Errorf("err = %v, want the tail error with the deployment ID", err)
 	}
 }
