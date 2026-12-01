@@ -17,7 +17,7 @@ import (
 
 const stashReads = 4
 
-// Scope names one stash: a project, environment, component, or instance.
+// Scope names one stash: a project, environment, or instance.
 type Scope = stash.Scope
 
 // StashEntry is one key in a stash.
@@ -192,9 +192,6 @@ func stashScopes(envs []Environment) [][]Scope {
 		add(id, Scope{Kind: stash.ScopeProject, ID: id})
 		add(id, Scope{Kind: stash.ScopeEnvironment, ID: env.ID})
 		for _, inst := range env.Instances {
-			if inst.Component != nil {
-				add(id, Scope{Kind: stash.ScopeComponent, ID: inst.Component.ID})
-			}
 			add(id, Scope{Kind: stash.ScopeInstance, ID: inst.ID})
 		}
 	}
@@ -220,8 +217,7 @@ type StashRead struct {
 	Err    error
 }
 
-// ReadStash reads the stash of every project, environment, component, and
-// instance.
+// ReadStash reads the stash of every project, environment, and instance.
 func ReadStash(ctx context.Context, api API, envs []Environment) StashRead {
 	batches := stashScopes(envs)
 	results := make([][]StashEntry, len(batches))
@@ -305,14 +301,11 @@ func cleanAny(v any) any {
 }
 
 func (g *Graph) envOfScope(s Scope) string {
-	switch s.Kind {
-	case stash.ScopeEnvironment:
+	if s.Kind == stash.ScopeEnvironment {
 		return s.ID
-	case stash.ScopeInstance:
-		if inst := g.Instance(s.ID); inst != nil {
-			return inst.EnvID
-		}
-	case stash.ScopeProject, stash.ScopeComponent, stash.ScopeDeployment:
+	}
+	if inst := g.Instance(s.ID); s.Kind == stash.ScopeInstance && inst != nil {
+		return inst.EnvID
 	}
 	return ""
 }
@@ -320,14 +313,10 @@ func (g *Graph) envOfScope(s Scope) string {
 // onMap reports whether a scope's change has a place on the map to point
 // to; a stat for an instance out of view would scroll by with no location.
 func (g *Graph) onMap(s Scope) bool {
-	switch s.Kind {
-	case stash.ScopeInstance:
+	if s.Kind == stash.ScopeInstance {
 		return g.Instance(s.ID) != nil
-	case stash.ScopeDeployment:
-		return false
-	case stash.ScopeProject, stash.ScopeEnvironment, stash.ScopeComponent:
 	}
-	return true
+	return s.Kind != stash.ScopeDeployment
 }
 
 // StashEvent describes a stash change for the ticker, drawing its value

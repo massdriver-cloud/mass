@@ -27,9 +27,3 @@ Remove an environment's maintenance banner now, before its TTL ends:
 ```bash
 mass alpha stash delete billing-dev.md/v1/banner --force
 ```
-
-Choose the environment when a component has the same identifier:
-
-```bash
-mass alpha stash delete env:billing-app.config/v2 --force
-```
