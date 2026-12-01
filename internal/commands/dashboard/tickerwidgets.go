@@ -159,7 +159,7 @@ func drawWidget(surface string, v Values) string {
 		if state == "" {
 			return ""
 		}
-		return lipgloss.NewStyle().Foreground(healthColor(strings.TrimSpace(state))).Render("● " + state)
+		return lipgloss.NewStyle().Foreground(statusDotColor(strings.TrimSpace(state), str(v, "color"))).Render("● " + state)
 	case WidgetUsage:
 		value, _ := num(v, "value")
 		limit, _ := num(v, "max")

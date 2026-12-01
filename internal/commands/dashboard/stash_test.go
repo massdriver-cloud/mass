@@ -73,7 +73,7 @@ func TestReadStashKeepsTheReadsThatWork(t *testing.T) {
 }
 
 func TestStashExpiry(t *testing.T) {
-	e := text(inst("care-dev-app"), "md/v1/health", "down")
+	e := object(inst("care-dev-app"), "md/v1/health", dashboard.Values{"state": "down"})
 	e.ExpiresAt = fixedNow().Add(time.Minute)
 	st := dashboard.Stash{inst("care-dev-app"): {"md/v1/health": e}}
 	if _, ok := st.Get(inst("care-dev-app"), "md/v1/health", fixedNow()); !ok {
@@ -85,7 +85,7 @@ func TestStashExpiry(t *testing.T) {
 }
 
 func TestStashChanges(t *testing.T) {
-	health := text(inst("care-dev-app"), "md/v1/health", "ok")
+	health := object(inst("care-dev-app"), "md/v1/health", dashboard.Values{"state": "ok"})
 	usage := text(inst("care-dev-app"), "db/connections", "37")
 	banner := text(env("care-dev"), "status/maintenance", "tonight")
 	before := dashboard.Stash{
@@ -93,8 +93,7 @@ func TestStashChanges(t *testing.T) {
 		env("care-dev"):      {"status/maintenance": banner},
 	}
 	changed := health
-	down := "down"
-	changed.Value, changed.UpdatedAt = &down, fixedNow().Add(time.Second)
+	changed.Data, changed.UpdatedAt = dashboard.Values{"state": "down"}, fixedNow().Add(time.Second)
 	after := dashboard.Stash{
 		inst("care-dev-app"): {"md/v1/health": changed, "db/connections": usage, "release": text(inst("care-dev-app"), "release", "3.2.1")},
 	}
@@ -114,7 +113,7 @@ func TestStashChanges(t *testing.T) {
 
 func TestStashEvent(t *testing.T) {
 	g := dashboard.BuildGraph(fixtureSnapshot(t))
-	set := text(inst("care-dev-app"), "md/v1/health", "down\nnow")
+	set := object(inst("care-dev-app"), "md/v1/health", dashboard.Values{"state": "down\nnow"})
 	tests := []struct {
 		change dashboard.StashChange
 		want   dashboard.Event
@@ -173,7 +172,7 @@ func TestStashFeed(t *testing.T) {
 	if out := view(m); strings.Contains(out, "stash set") {
 		t.Fatalf("the first read of the stash is not news:\n%s", out)
 	}
-	api.stash[0] = text(inst("care-dev-app"), "md/v1/health", "down")
+	api.stash[0] = object(inst("care-dev-app"), "md/v1/health", dashboard.Values{"state": "down"})
 	api.stash[0].UpdatedAt = fixedNow().Add(time.Second)
 	m = refreshed(t, m)
 	out := view(m)
@@ -206,14 +205,14 @@ func TestStashFeedSurvivesAFailedRead(t *testing.T) {
 }
 
 func TestStashApply(t *testing.T) {
-	down := text(inst("care-dev-app"), "md/v1/health", "down")
-	before := dashboard.Stash{inst("care-dev-app"): {"md/v1/health": text(inst("care-dev-app"), "md/v1/health", "ok"), "owner": text(inst("care-dev-app"), "owner", "visits")}}
+	down := object(inst("care-dev-app"), "md/v1/health", dashboard.Values{"state": "down"})
+	before := dashboard.Stash{inst("care-dev-app"): {"md/v1/health": object(inst("care-dev-app"), "md/v1/health", dashboard.Values{"state": "ok"}), "owner": text(inst("care-dev-app"), "owner", "visits")}}
 	after := before.Apply([]dashboard.StashEvent{
 		{Action: stash.EventSet, Scope: inst("care-dev-app"), Key: "md/v1/health", Entry: &down},
 		{Action: stash.EventDeleted, Scope: inst("care-dev-app"), Key: "owner"},
 		{Action: stash.EventSet, Scope: env("care-dev"), Key: "md/v1/banner", Entry: ptr(text(env("care-dev"), "md/v1/banner", "{}"))},
 	})
-	if e, _ := after.Get(inst("care-dev-app"), "md/v1/health", fixedNow()); e.Value == nil || *e.Value != "down" {
+	if e, _ := after.Get(inst("care-dev-app"), "md/v1/health", fixedNow()); e.Data["state"] != "down" {
 		t.Errorf("md/v1/health = %+v, want the set value", e)
 	}
 	if _, ok := after.Get(inst("care-dev-app"), "owner", fixedNow()); ok {
@@ -222,24 +221,24 @@ func TestStashApply(t *testing.T) {
 	if _, ok := after.Get(env("care-dev"), "md/v1/banner", fixedNow()); !ok {
 		t.Error("a key in a scope with no entries yet should be added")
 	}
-	if e, _ := before.Get(inst("care-dev-app"), "md/v1/health", fixedNow()); *e.Value != "ok" || len(before) != 1 {
+	if e, _ := before.Get(inst("care-dev-app"), "md/v1/health", fixedNow()); e.Data["state"] != "ok" || len(before) != 1 {
 		t.Error("Apply should leave the stash it was called on as it was")
 	}
 }
 
 func TestStashKeepTouched(t *testing.T) {
-	current := dashboard.Stash{inst("care-dev-app"): {"md/v1/health": text(inst("care-dev-app"), "md/v1/health", "down")}}
+	current := dashboard.Stash{inst("care-dev-app"): {"md/v1/health": object(inst("care-dev-app"), "md/v1/health", dashboard.Values{"state": "down"})}}
 	touched := map[dashboard.Scope]map[string]time.Time{inst("care-dev-app"): {
 		"md/v1/health": fixedNow().Add(time.Second), "owner": fixedNow().Add(time.Second), "old": fixedNow().Add(-time.Second),
 	}}
 	read := dashboard.Stash{inst("care-dev-app"): {
-		"md/v1/health": text(inst("care-dev-app"), "md/v1/health", "ok"),
+		"md/v1/health": object(inst("care-dev-app"), "md/v1/health", dashboard.Values{"state": "ok"}),
 		"owner":        text(inst("care-dev-app"), "owner", "visits"),
 		"old":          text(inst("care-dev-app"), "old", "kept"),
 	}}
 	read.KeepTouched(current, touched, fixedNow())
-	if e, _ := read.Get(inst("care-dev-app"), "md/v1/health", fixedNow()); *e.Value != "down" {
-		t.Errorf("md/v1/health = %s; a key streamed after the read started should keep the streamed value", *e.Value)
+	if e, _ := read.Get(inst("care-dev-app"), "md/v1/health", fixedNow()); e.Data["state"] != "down" {
+		t.Errorf("md/v1/health = %v; a key streamed after the read started should keep the streamed value", e.Data)
 	}
 	if _, ok := read.Get(inst("care-dev-app"), "owner", fixedNow()); ok {
 		t.Error("a key deleted after the read started should stay deleted")
@@ -256,7 +255,7 @@ func TestStashFeedShowsEmoji(t *testing.T) {
 	cfg := config(&opener{})
 	cfg.Flashes = dashboard.FlashEmoji
 	m := loaded(t, api, cfg, 200, 48)
-	api.stash[0] = text(inst("care-dev-app"), "md/v1/health", "down")
+	api.stash[0] = object(inst("care-dev-app"), "md/v1/health", dashboard.Values{"state": "down"})
 	api.stash[0].UpdatedAt = fixedNow().Add(time.Second)
 	api.stash[2].UpdatedAt = fixedNow().Add(time.Second)
 	out := view(refreshed(t, m))
@@ -273,7 +272,7 @@ func TestStashFlashKeepsItsEmoji(t *testing.T) {
 	cfg := config(&opener{})
 	cfg.Flashes = dashboard.FlashEmoji
 	m := loaded(t, api, cfg, 200, 48)
-	api.stash[0] = text(inst("care-dev-app"), "md/v1/health", "down")
+	api.stash[0] = object(inst("care-dev-app"), "md/v1/health", dashboard.Values{"state": "down"})
 	api.stash[0].UpdatedAt = fixedNow().Add(time.Second)
 	m = refreshed(t, m)
 	tick := frameTick(t)

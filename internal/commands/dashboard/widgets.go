@@ -39,8 +39,9 @@ type widgetSpec struct {
 }
 
 var widgetSpecs = map[string]widgetSpec{
-	WidgetHealth: {key: stash.KeyHealthV1, scope: stash.ScopeInstance, format: "TEXT", inputs: []widgetInput{
-		{name: "state", kind: "string", required: true},
+	WidgetHealth: {key: stash.KeyHealthV1, scope: stash.ScopeInstance, format: "JSON", inputs: []widgetInput{
+		{name: "state", kind: "string", required: true, field: "state"},
+		{name: "color", kind: "string", field: "color"},
 	}},
 	WidgetUsage: {key: stash.KeyUsageV1, scope: stash.ScopeInstance, format: "JSON", inputs: []widgetInput{
 		{name: "value", kind: "number", required: true, field: "value"},
@@ -227,7 +228,7 @@ func (g *Graph) clearStash() {
 	for _, env := range g.Envs {
 		env.Banner, env.Links, env.Notes, env.ProjectNotes, env.LinkNotes = nil, nil, nil, nil, nil
 		for _, inst := range env.Instances {
-			inst.Health, inst.Usage, inst.Traffic, inst.Notes = "", nil, nil, nil
+			inst.Health, inst.HealthColor, inst.Usage, inst.Traffic, inst.Notes = "", "", nil, nil, nil
 		}
 	}
 }
@@ -266,7 +267,7 @@ func applyInstanceWidget(inst *InstNode, name string, r resolved) {
 	v := Values(r.values)
 	switch name {
 	case WidgetHealth:
-		inst.Health = clean(str(v, "state"))
+		inst.Health, inst.HealthColor = clean(str(v, "state")), clean(str(v, "color"))
 	case WidgetUsage:
 		value, _ := num(v, "value")
 		limit, _ := num(v, "max")

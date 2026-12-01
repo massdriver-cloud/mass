@@ -77,10 +77,12 @@ mass alpha stash set "$MASSDRIVER_DEPLOYMENT_ID.md/v1/changes/$MASSDRIVER_STEP_P
   '{"tool": "opentofu", "add": 2, "change": 3, "destroy": 0}' --format json
 ```
 
-Show an instance's health on the canvas for ten minutes:
+Show an instance's health on the canvas for ten minutes. The `color` is optional: `green`, `amber`, `red`, `blue`, `purple`, `gray`, or a `#RRGGBB` hex color. Without it, the dot takes the color of the state.
 
 ```bash
-mass alpha stash set billing-dev-app.md/v1/health degraded --ttl 600
+mass alpha stash set billing-dev-app.md/v1/health \
+  '{"state": "Rolling out", "color": "blue"}' \
+  --format json --ttl 600
 ```
 
 Show a maintenance banner on an environment for two hours:

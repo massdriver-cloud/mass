@@ -25,7 +25,7 @@ func object(scope dashboard.Scope, key string, data dashboard.Values) dashboard.
 func withStash() *fakeAPI {
 	api := fixture()
 	api.stash = []dashboard.StashEntry{
-		text(inst("care-dev-app"), "md/v1/health", "degraded"),
+		object(inst("care-dev-app"), "md/v1/health", dashboard.Values{"state": "degraded"}),
 		object(inst("care-dev-app"), "md/v1/usage", dashboard.Values{"value": 82.0, "max": 100.0, "label": "% CPU"}),
 		object(inst("care-dev-queue"), "md/v1/usage", dashboard.Values{"value": 1.0, "max": 0.0}),
 		object(inst("platform-dev-db"), "md/v1/traffic", dashboard.Values{"rps": 1250.0, "errors_5m": 7.0, "p95_ms": 180.0}),
@@ -36,8 +36,10 @@ func withStash() *fakeAPI {
 			map[string]any{"label": "Grafana", "url": "https://grafana.example.com"},
 			map[string]any{"label": "", "url": "https://skipped.example.com"},
 		}}),
-		text(inst("billing-dev-app"), "md/v1/health", "ok"),
-		object(inst("billing-dev-app"), "md/v1/health", dashboard.Values{"state": "wrong format"}),
+		object(inst("billing-dev-app"), "md/v1/health", dashboard.Values{"state": "ok"}),
+		text(inst("billing-dev-app"), "md/v1/health", "wrong format"),
+		object(inst("platform-dev-db"), "md/v1/health", dashboard.Values{"state": "Rolling out", "color": "blue"}),
+		object(inst("care-dev-queue"), "md/v1/health", dashboard.Values{"state": "degraded"}),
 	}
 	return api
 }
@@ -76,6 +78,18 @@ func TestWidgetsFromWellKnownKeys(t *testing.T) {
 	}
 	if g.Instance("care-dev-queue").Usage != nil {
 		t.Error("a usage with no limit should be left out")
+	}
+	if db := g.Instance("platform-dev-db"); db.Health != "Rolling out" || db.HealthColor != "blue" {
+		t.Errorf("platform-dev-db = health %q color %q", db.Health, db.HealthColor)
+	}
+	if queue := g.Instance("care-dev-queue"); queue.Health != "degraded" || queue.HealthColor != "" {
+		t.Errorf("care-dev-queue = health %q color %q", queue.Health, queue.HealthColor)
+	}
+	if app.HealthColor != "" {
+		t.Errorf("care-dev-app = color %q; its health sets no color", app.HealthColor)
+	}
+	if h := g.Instance("billing-dev-app").Health; h != "" {
+		t.Errorf("billing-dev-app = health %q; a text health should be skipped", h)
 	}
 	care := g.Env("care-dev")
 	if care.Banner == nil || care.Banner.Level != "warning" || len(care.Links) != 1 || care.Links[0].Label != "Grafana" {
@@ -131,6 +145,7 @@ func TestPinnedWidgets(t *testing.T) {
 	api := withStash()
 	api.stash = append(api.stash,
 		text(inst("care-dev-queue"), "status/health", "down"),
+		text(inst("care-dev-queue"), "status/color", "purple"),
 		text(inst("care-dev-queue"), "db/connections", "37"),
 		text(inst("care-dev-queue"), "db/max_connections", "100"),
 		object(inst("care-dev-app"), "stats/traffic", dashboard.Values{"rps": 9.0, "errors_5m": 12.0}),
@@ -138,7 +153,7 @@ func TestPinnedWidgets(t *testing.T) {
 	)
 	api.annotations = map[string][]dashboard.Annotation{"care": {
 		{Kind: "WIDGET", Surfaces: []string{dashboard.WidgetHealth}, Entity: dashboard.AnnotationEntity{Typename: "Instance", ID: "care-dev-queue"},
-			Inputs: dashboard.Values{"state": src("instance", "care-dev-queue", "status/health")}},
+			Inputs: dashboard.Values{"state": src("instance", "care-dev-queue", "status/health"), "color": src("instance", "care-dev-queue", "status/color")}},
 		{Kind: "WIDGET", Surfaces: []string{dashboard.WidgetUsage}, Entity: dashboard.AnnotationEntity{Typename: "Instance", ID: "care-dev-queue"},
 			Inputs: dashboard.Values{"value": src("instance", "care-dev-queue", "db/connections"), "max": src("instance", "care-dev-queue", "db/max_connections")}},
 		{Kind: "WIDGET", Surfaces: []string{dashboard.WidgetBanner}, Entity: dashboard.AnnotationEntity{Typename: "Environment", ID: "care-dev"},
@@ -154,7 +169,7 @@ func TestPinnedWidgets(t *testing.T) {
 	api.envPages[0][1].Instances[1].Component = ref("care-queue", "")
 	g := graphOf(t, api)
 	queue := g.Instance("care-dev-queue")
-	if queue.Health != "down" || queue.Usage == nil || queue.Usage.Value != 37 || queue.Usage.Max != 100 {
+	if queue.Health != "down" || queue.HealthColor != "purple" || queue.Usage == nil || queue.Usage.Value != 37 || queue.Usage.Max != 100 {
 		t.Errorf("care-dev-queue = health %q usage %+v; want widgets from pinned keys, with numbers read from text", queue.Health, queue.Usage)
 	}
 	if b := g.Env("care-dev").Banner; b == nil || b.Message != "Database upgrade tonight" {
