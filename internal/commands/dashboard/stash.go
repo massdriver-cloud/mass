@@ -304,7 +304,10 @@ func (g *Graph) envOfScope(s Scope) string {
 	if s.Kind == stash.ScopeEnvironment {
 		return s.ID
 	}
-	if inst := g.Instance(s.ID); s.Kind == stash.ScopeInstance && inst != nil {
+	if s.Kind != stash.ScopeInstance {
+		return ""
+	}
+	if inst := g.Instance(s.ID); inst != nil {
 		return inst.EnvID
 	}
 	return ""
