@@ -134,7 +134,7 @@ func runComponentAdd(cmd *cobra.Command, args []string) error {
 func runComponentUpdate(cmd *cobra.Command, args []string) error {
 	ctx := context.Background()
 
-	componentID := args[0]
+	componentID := component.NormalizeComponentID(args[0])
 	name, err := cmd.Flags().GetString("name")
 	if err != nil {
 		return err
@@ -184,7 +184,7 @@ func runComponentUpdate(cmd *cobra.Command, args []string) error {
 func runComponentRemove(cmd *cobra.Command, args []string) error {
 	ctx := context.Background()
 
-	componentID := args[0]
+	componentID := component.NormalizeComponentID(args[0])
 	cmd.SilenceUsage = true
 
 	mdClient, err := newMassdriverClient(cmd)

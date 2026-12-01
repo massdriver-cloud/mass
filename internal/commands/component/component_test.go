@@ -16,6 +16,8 @@ func TestSplitComponentID(t *testing.T) {
 	}{
 		{in: "ecomm-db", wantP: "ecomm", wantC: "db"},
 		{in: "api-database", wantP: "api", wantC: "database"},
+		{in: "ecomm-*-db", wantP: "ecomm", wantC: "db"},
+		{in: "ecomm--db", wantP: "ecomm", wantC: "db"},
 		{in: "", wantErr: true},
 		{in: "ecomm", wantErr: true},
 		{in: "-db", wantErr: true},
@@ -49,6 +51,8 @@ func TestParseComponentField(t *testing.T) {
 	}{
 		{in: "ecomm-db.authentication", wantComp: "ecomm-db", wantF: "authentication"},
 		{in: "x.y", wantComp: "x", wantF: "y"},
+		{in: "ecomm-*-db.authentication", wantComp: "ecomm-db", wantF: "authentication"},
+		{in: "ecomm--db.authentication", wantComp: "ecomm-db", wantF: "authentication"},
 		{in: "", wantErr: true},
 		{in: "ecomm-db", wantErr: true},
 		{in: ".authentication", wantErr: true},
@@ -68,6 +72,28 @@ func TestParseComponentField(t *testing.T) {
 			}
 			if gotC != tc.wantComp || gotF != tc.wantF {
 				t.Errorf("got (%q, %q), want (%q, %q)", gotC, gotF, tc.wantComp, tc.wantF)
+			}
+		})
+	}
+}
+
+func TestNormalizeComponentID(t *testing.T) {
+	tests := []struct {
+		in   string
+		want string
+	}{
+		{in: "billing-*-app", want: "billing-app"},
+		{in: "billing--app", want: "billing-app"},
+		{in: "billing-app", want: "billing-app"},
+		{in: "billing-**-app", want: "billing-**-app"},
+		{in: "billing-*-", want: "billing-*-"},
+		{in: "-*-app", want: "-*-app"},
+		{in: "", want: ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.in, func(t *testing.T) {
+			if got := component.NormalizeComponentID(tc.in); got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
 			}
 		})
 	}

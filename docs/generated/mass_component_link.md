@@ -25,6 +25,8 @@ mass component link <from-component>.<from-field> <to-component>.<to-field> \
 
 Versions default to `latest`.
 
+A component ID is `<project-id>-<component-id>`. Write it as `<project-id>-*-<component-id>` (quoted, so the shell leaves the `*` alone) or `<project-id>--<component-id>` to make clear it names a component and not an environment.
+
 ## Examples
 
 ```shell
@@ -32,7 +34,7 @@ Versions default to `latest`.
 mass component link ecomm-db.authentication ecomm-app.database
 
 # Pin version constraints on both sides
-mass component link ecomm-db.authentication ecomm-app.database \
+mass component link 'ecomm-*-db.authentication' 'ecomm-*-app.database' \
   --from-version ~1.0 --to-version ~2.0
 ```
 

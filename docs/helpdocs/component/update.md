@@ -10,6 +10,8 @@ Attributes are replaced wholesale rather than merged, so pass every attribute yo
 mass component update <component-id> [flags]
 ```
 
+A component ID is `<project-id>-<component-id>`. Write it as `<project-id>-*-<component-id>` (quoted, so the shell leaves the `*` alone) or `<project-id>--<component-id>` to make clear it names a component and not an environment.
+
 ## Flags
 
 - `-n, --name` — new display name
@@ -26,5 +28,5 @@ mass component update ecomm-db --name "Primary DB"
 mass component update ecomm-db --name "Primary DB" -a priority=high
 
 # Replace the full attribute set
-mass component update ecomm-db -a priority=high,cost-center=engineering
+mass component update 'ecomm-*-db' -a priority=high,cost-center=engineering
 ```

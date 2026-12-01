@@ -20,12 +20,14 @@ Removes a component from a project's blueprint, along with all its links. Any de
 mass component remove <component-id>
 ```
 
-The component ID is in the `<project-id>-<component-id>` format.
+A component ID is `<project-id>-<component-id>`. Write it as `<project-id>-*-<component-id>` (quoted, so the shell leaves the `*` alone) or `<project-id>--<component-id>` to make clear it names a component and not an environment.
 
 ## Examples
 
 ```shell
 mass component remove ecomm-db
+mass component remove 'ecomm-*-db'
+mass component remove ecomm--db
 ```
 
 
