@@ -33,8 +33,7 @@ func SplitComponentID(fullID string) (projectID, shortID string, err error) {
 	return fullID[:idx], fullID[idx+1:], nil
 }
 
-// ParseComponentField parses "<componentID>.<field>" into its parts, with the
-// component ID normalized.
+// ParseComponentField parses "<componentID>.<field>" into its parts.
 func ParseComponentField(arg string) (componentID, field string, err error) {
 	idx := strings.Index(arg, ".")
 	if idx <= 0 || idx == len(arg)-1 {
