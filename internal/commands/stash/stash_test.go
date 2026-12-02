@@ -24,9 +24,7 @@ type setCall struct {
 }
 
 type fakeAPI struct {
-	environments map[string]bool
-	components   map[string]bool
-	entries      map[string]types.StashEntry
+	entries map[string]types.StashEntry
 
 	gets    []sdkstash.Scope
 	sets    []setCall
@@ -62,14 +60,6 @@ func (f *fakeAPI) Set(_ context.Context, scope sdkstash.Scope, key string, input
 func (f *fakeAPI) Delete(_ context.Context, scope sdkstash.Scope, key string) error {
 	f.deletes = append(f.deletes, scope.String()+"."+key)
 	return nil
-}
-
-func (f *fakeAPI) EnvironmentExists(_ context.Context, id string) (bool, error) {
-	return f.environments[id], nil
-}
-
-func (f *fakeAPI) ComponentExists(_ context.Context, id string) (bool, error) {
-	return f.components[id], nil
 }
 
 func ptr(s string) *string { return &s }
@@ -109,10 +99,6 @@ func TestParseAddress(t *testing.T) {
 }
 
 func TestResolveScope(t *testing.T) {
-	api := &fakeAPI{
-		environments: map[string]bool{"api-prod": true, "api-db": true},
-		components:   map[string]bool{"api-cache": true, "api-db": true},
-	}
 	tests := []struct {
 		ref     string
 		want    string
@@ -120,24 +106,22 @@ func TestResolveScope(t *testing.T) {
 	}{
 		{ref: "api", want: "project:api"},
 		{ref: "api-prod", want: "environment:api-prod"},
-		{ref: "api-cache", want: "component:api-cache"},
+		{ref: "api-db", want: "environment:api-db"},
 		{ref: "api-prod-db", want: "instance:api-prod-db"},
 		{ref: "a1b2c3d4-0000-0000-0000-000000000001", want: "deployment:a1b2c3d4-0000-0000-0000-000000000001"},
 		{ref: "project:api", want: "project:api"},
 		{ref: "env:api-db", want: "environment:api-db"},
 		{ref: "environment:api-db", want: "environment:api-db"},
-		{ref: "component:api-db", want: "component:api-db"},
+		{ref: "component:api-db", wantErr: `unknown scope prefix "component"`},
 		{ref: "instance:api-prod-db", want: "instance:api-prod-db"},
 		{ref: "deployment:a1b2c3d4-0000-0000-0000-000000000001", want: "deployment:a1b2c3d4-0000-0000-0000-000000000001"},
-		{ref: "api-db", wantErr: "api-db matches an environment and a component; use env:api-db or component:api-db"},
-		{ref: "api-gone", wantErr: "no environment or component api-gone: not found"},
 		{ref: "org:api", wantErr: `unknown scope prefix "org"`},
 		{ref: "API", wantErr: `invalid scope "API"`},
 		{ref: "a-b-c-d", wantErr: `invalid scope "a-b-c-d"`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.ref, func(t *testing.T) {
-			got, err := stash.ResolveScope(t.Context(), api, tc.ref)
+			got, err := stash.ResolveScope(tc.ref)
 			if tc.wantErr != "" {
 				if err == nil || !strings.HasPrefix(err.Error(), tc.wantErr) {
 					t.Fatalf("err = %v, want prefix %q", err, tc.wantErr)
@@ -151,13 +135,6 @@ func TestResolveScope(t *testing.T) {
 				t.Errorf("got %s, want %s", got, tc.want)
 			}
 		})
-	}
-}
-
-func TestResolveScope_NeitherIsNotFound(t *testing.T) {
-	_, err := stash.ResolveScope(t.Context(), &fakeAPI{}, "api-gone")
-	if !errors.Is(err, gql.ErrNotFound) {
-		t.Errorf("err = %v, want it to wrap gql.ErrNotFound", err)
 	}
 }
 
@@ -248,7 +225,7 @@ func TestRunSet(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			api := &fakeAPI{environments: map[string]bool{"api-staging": true}}
+			api := &fakeAPI{}
 			var out bytes.Buffer
 			err := stash.RunSet(t.Context(), api, tc.address, tc.value, tc.opts, strings.NewReader(tc.stdin), &out)
 			if tc.wantErr != "" {
@@ -324,7 +301,6 @@ func TestRunDelete_Missing(t *testing.T) {
 
 func TestRunList(t *testing.T) {
 	api := &fakeAPI{
-		components: map[string]bool{"api-db": true},
 		entries: map[string]types.StashEntry{
 			"password": {Key: "password", Label: "Admin password", Format: "TEXT", Sensitive: true, Immutable: true},
 		},
@@ -360,13 +336,13 @@ func TestRunList(t *testing.T) {
 			}
 		})
 	}
-	if api.lists[0].String() != "component:api-db" {
-		t.Errorf("listed %s, want component:api-db", api.lists[0])
+	if api.lists[0].String() != "environment:api-db" {
+		t.Errorf("listed %s, want environment:api-db", api.lists[0])
 	}
 }
 
 func TestUnsupportedOutputCallsNoAPI(t *testing.T) {
-	api := &fakeAPI{environments: map[string]bool{"api-db": true}}
+	api := &fakeAPI{}
 
 	err := stash.RunGet(t.Context(), api, "api-db.db/hostname", "yaml", &bytes.Buffer{})
 	if err == nil || err.Error() != "unsupported output format: yaml" {

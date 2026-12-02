@@ -1,6 +1,6 @@
 # Manage the Stash
 
-Every project, environment, component, instance, and deployment has a stash of key and value entries. Deployment steps, CI jobs, scripts, and automations write to it. Later steps read the values back, and the Massdriver UI shows them as canvas widgets, deployment results, and metadata.
+Every project, environment, instance, and deployment has a stash of key and value entries. Deployment steps, CI jobs, scripts, and automations write to it. Later steps read the values back, and the Massdriver UI shows them as canvas widgets, deployment results, and metadata.
 
 Stash is an alpha API. It can change or be removed at any time, without notice.
 
@@ -29,11 +29,11 @@ The scope is an identifier. Its shape tells the kind of entity:
 | Scope | Kind |
 | --- | --- |
 | `billing` | project |
-| `billing-dev` | environment or component |
+| `billing-dev` | environment |
 | `billing-dev-app` | instance |
 | a UUID | deployment |
 
-An environment and a component have the same shape. The CLI looks up both. When both exist, add a prefix to choose one: `env:billing-app` or `component:billing-app`. The prefixes `project:`, `env:`, `environment:`, `component:`, `instance:`, and `deployment:` are always accepted.
+The prefixes `project:`, `env:`, `environment:`, `instance:`, and `deployment:` are also accepted.
 
 ## How it works
 
@@ -47,7 +47,7 @@ An environment and a component have the same shape. The CLI looks up both. When 
 
 Outside a deployment, the CLI uses your `mass` profile, or `MASSDRIVER_API_KEY` and `MASSDRIVER_ORGANIZATION_ID`. For CI jobs and scripts, use a service account's access token. You need `stash:view` to read, `stash:write` to set and delete, and `stash:export` to read sensitive values.
 
-Inside a provisioner, when no API key is set, the CLI signs in with the deployment's token (`MASSDRIVER_DEPLOYMENT_ID` and `MASSDRIVER_TOKEN`). That token can read and write the stash of its deployment and of the deployment's instance, environment, component, and project. It can also read the stash of the instances that its instance depends on.
+Inside a provisioner, when no API key is set, the CLI signs in with the deployment's token (`MASSDRIVER_DEPLOYMENT_ID` and `MASSDRIVER_TOKEN`). That token can read and write the stash of its deployment and of the deployment's instance, environment, and project. It can also read the stash of the instances that its instance depends on.
 
 ## Examples
 
