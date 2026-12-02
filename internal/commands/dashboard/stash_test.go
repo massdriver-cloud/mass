@@ -45,7 +45,7 @@ func TestReadStashScopes(t *testing.T) {
 	if projects["big"] != 2 || projects["care"] != 1 {
 		t.Errorf("reads per project = %v, want big split in two", projects)
 	}
-	for _, kind := range []stash.ScopeKind{stash.ScopeProject, stash.ScopeEnvironment, stash.ScopeComponent, stash.ScopeInstance} {
+	for _, kind := range []stash.ScopeKind{stash.ScopeProject, stash.ScopeEnvironment, stash.ScopeInstance} {
 		if !kinds[kind] {
 			t.Errorf("no %s stash was read", kind)
 		}

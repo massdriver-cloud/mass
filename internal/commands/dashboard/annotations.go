@@ -278,7 +278,6 @@ func (g *Graph) noteOnInstances(a Annotation, st Stash, now time.Time) {
 		b := map[string]any{
 			"project":     g.bindingFor(st, now, stash.ScopeProject, a.ProjectID),
 			"environment": g.bindingFor(st, now, stash.ScopeEnvironment, inst.EnvID),
-			"component":   g.bindingFor(st, now, stash.ScopeComponent, inst.ComponentID),
 			"instance":    g.bindingFor(st, now, stash.ScopeInstance, inst.ID),
 		}
 		inst.Notes = append(inst.Notes, renderNote(a.Template, b)...)

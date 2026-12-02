@@ -39,8 +39,7 @@ type API interface {
 	Applications(ctx context.Context, cursor string) ([]Application, string, error)
 	StashEntries(ctx context.Context, scopes []Scope, cursor string) ([]StashEntry, string, error)
 	// SubscribeStash streams the keys set or deleted in an environment's
-	// stashes: its project, the environment, its components, and its
-	// instances.
+	// stashes: its project, the environment, and its instances.
 	SubscribeStash(ctx context.Context, projectID, environmentID string) (*streaming.Stream[StashEvent], error)
 	Annotations(ctx context.Context, projectID, cursor string) ([]Annotation, string, error)
 	Events(ctx context.Context, since time.Time) (Log, error)

@@ -24,14 +24,15 @@ func withNotes() *fakeAPI {
 	api := withStash()
 	api.stash = append(api.stash,
 		text(dashboard.Scope{Kind: stash.ScopeProject, ID: "care"}, "release-train", "2026.12"),
-		text(dashboard.Scope{Kind: stash.ScopeComponent, ID: "care-app"}, "owner", "visits-team"),
+		text(dashboard.Scope{Kind: stash.ScopeInstance, ID: "care-dev-app"}, "owner", "visits-team"),
 	)
 	api.envPages[0][1].Instances[1].Component = ref("care-queue", "")
 	edge := note(dashboard.SurfaceCanvasEdge, "Link", "l1", "{{ source.stash[\"md/v1/traffic\"].rps }} rps into {{ destination.id }}")
 	edge.Entity.FromComponent, edge.Entity.ToComponent = ref("care-app", ""), ref("care-queue", "")
 	api.annotations = map[string][]dashboard.Annotation{"care": {
 		note(dashboard.SurfaceCanvasLegend, "Environment", "care-dev", "## Health: **{{ environment.id }}** ![chart](https://x/y.png)\n\nsee [runbook](https://wiki)"),
-		note(dashboard.SurfaceCanvasNode, "Component", "care-app", "owned by {{ component.stash.owner }}, {{ instance.stash[\"md/v1/health\"].state }}"),
+		note(dashboard.SurfaceCanvasNode, "Component", "care-app", "owned by {{ instance.stash.owner }}, {{ instance.stash[\"md/v1/health\"].state }}"),
+		note(dashboard.SurfaceCanvasNode, "Component", "care-app", "component [{{ component.id }}{{ component.stash.owner }}]"),
 		note(dashboard.SurfaceProject, "Project", "care", "train {{ project.stash[\"release-train\"] }}"),
 		note(dashboard.SurfaceCanvasLegend, "Environment", "care-dev", "{% if %}"),
 		edge,
@@ -49,8 +50,8 @@ func TestNotes(t *testing.T) {
 		!strings.HasPrefix(care.Notes[2], "(note does not render") {
 		t.Errorf("environment notes = %q, want markdown reduced to text and a broken template named", care.Notes)
 	}
-	if got := g.Instance("care-dev-app").Notes; !equal(got, []string{"owned by visits-team, degraded"}) {
-		t.Errorf("instance notes = %q, want a component note on its instance", got)
+	if got := g.Instance("care-dev-app").Notes; !equal(got, []string{"owned by visits-team, degraded", "component []"}) {
+		t.Errorf("instance notes = %q, want component notes on its instance with no component binding", got)
 	}
 	if len(care.LinkNotes) != 1 || care.LinkNotes[0].Text != "40 rps into care-dev-queue" || care.LinkNotes[0].From != "care-dev-app" {
 		t.Errorf("link notes = %+v", care.LinkNotes)
