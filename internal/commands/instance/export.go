@@ -262,7 +262,7 @@ func ExportInstanceWithConfig(ctx context.Context, config *ExportInstanceConfig,
 		return fmt.Errorf("instance %s has no deployed version", inst.ID)
 	}
 
-	directory := filepath.Join(baseDirectory, inst.Component.ID)
+	directory := filepath.Join(baseDirectory, inst.ID)
 	if err := config.FileSystem.MkdirAll(directory, 0755); err != nil {
 		return fmt.Errorf("failed to create directory for instance %s: %w", inst.ID, err)
 	}
