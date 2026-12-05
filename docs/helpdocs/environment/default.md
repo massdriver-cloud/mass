@@ -1,21 +1,10 @@
 # Set Environment Default
 
-Sets a resource as the default connection for an environment.
-
-## Usage
-
-```bash
-mass environment default [environment] [resource-id]
-```
-
-## Arguments
-
-- `environment`: Environment ID or slug
-- `resource-id`: Resource ID to set as default
+Sets a resource as an environment's default connection for its resource type.
 
 ## Examples
 
 ```bash
-# Set a resource as default for an environment
-mass env default api-prod abc123-def456
+mass environment default ecomm-staging \
+  12345678-1234-1234-1234-123456789012
 ```
