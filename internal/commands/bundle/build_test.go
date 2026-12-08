@@ -62,28 +62,25 @@ func TestWarnCardinalityChanges(t *testing.T) {
 		name      string
 		published fakePublishedBundleAPI
 		deps      map[string]mdbundle.Dependency
-		want      []string
+		want      string
 	}{
 		{
 			name:      "one to many warns",
 			published: fakePublishedBundleAPI{version: "1.2.0", cardinalities: map[string]string{"queues": "one"}},
 			deps:      map[string]mdbundle.Dependency{"queues": {Cardinality: "many"}},
-			want: []string{
-				`dependency "queues" changes cardinality from one to many since the latest published version, aws-worker@1.2.0`,
-				"The variable becomes a map; the existing line becomes a set of one.",
-			},
+			want: "Warning: \"queues\" changed from one to many since aws-worker@1.2.0. " +
+				"Your IaC will now get a map of resources for \"queues\", keyed by resource ID, instead of a single resource. " +
+				"Existing connections carry over as the first entry in the map.",
 		},
 		{
 			name:      "many to one warns",
 			published: fakePublishedBundleAPI{version: "1.2.0", cardinalities: map[string]string{"queues": "many"}},
 			deps:      map[string]mdbundle.Dependency{"queues": {}},
-			want: []string{
-				`dependency "queues" changes cardinality from many to one since the latest published version, aws-worker@1.2.0`,
-				"The variable becomes an object.",
-				"Release channels upgrade every environment on the same major version, and the upgrade removes the field's connections.",
-				"If more than one line goes into the field, none connects until you remove the extra lines.",
-				"Publish this change as a new major version.",
-			},
+			want: "Warning: \"queues\" changed from many to one since aws-worker@1.2.0. " +
+				"Your IaC will now get a single resource for \"queues\" instead of a map of them. " +
+				"When an instance upgrades to this version, including through a release channel, Massdriver drops its connections to \"queues\". " +
+				"If more than one resource is still connected, none of them will be used until someone removes the extras. " +
+				"Because this breaks existing instances, consider publishing it as a new major version.",
 		},
 		{
 			name:      "same cardinality does not warn",
@@ -117,13 +114,14 @@ func TestWarnCardinalityChanges(t *testing.T) {
 			cmdbundle.WarnCardinalityChanges(t.Context(), tc.published, b, &out)
 
 			got := out.String()
-			if len(tc.want) == 0 && got != "" {
-				t.Fatalf("want no output, got %q", got)
-			}
-			for _, want := range tc.want {
-				if !strings.Contains(got, want) {
-					t.Errorf("output %q missing %q", got, want)
+			if tc.want == "" {
+				if got != "" {
+					t.Fatalf("want no output, got %q", got)
 				}
+				return
+			}
+			if !strings.Contains(got, tc.want) {
+				t.Errorf("output %q missing %q", got, tc.want)
 			}
 		})
 	}

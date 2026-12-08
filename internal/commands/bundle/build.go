@@ -93,15 +93,19 @@ func WarnCardinalityChanges(ctx context.Context, published PublishedBundleAPI, b
 		if was == now {
 			continue
 		}
-		effect := "The variable becomes a map; the existing line becomes a set of one."
+		ref := b.Name + "@" + version
+		msg := fmt.Sprintf("Warning: %q changed from one to many since %s. "+
+			"Your IaC will now get a map of resources for %q, keyed by resource ID, instead of a single resource. "+
+			"Existing connections carry over as the first entry in the map.",
+			name, ref, name)
 		if now == bundle.CardinalityOne {
-			effect = "The variable becomes an object. " +
-				"Release channels upgrade every environment on the same major version, and the upgrade removes the field's connections. " +
-				"If more than one line goes into the field, none connects until you remove the extra lines. " +
-				"Publish this change as a new major version."
+			msg = fmt.Sprintf("Warning: %q changed from many to one since %s. "+
+				"Your IaC will now get a single resource for %q instead of a map of them. "+
+				"When an instance upgrades to this version, including through a release channel, Massdriver drops its connections to %q. "+
+				"If more than one resource is still connected, none of them will be used until someone removes the extras. "+
+				"Because this breaks existing instances, consider publishing it as a new major version.",
+				name, ref, name, name)
 		}
-		fmt.Fprintln(out, prettylogs.Orange(fmt.Sprintf(
-			"Warning: dependency %q changes cardinality from %s to %s since the latest published version, %s@%s. %s",
-			name, was, now, b.Name, version, effect)))
+		fmt.Fprintln(out, prettylogs.Orange(msg))
 	}
 }
