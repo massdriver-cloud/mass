@@ -79,7 +79,10 @@ func TestWarnCardinalityChanges(t *testing.T) {
 			deps:      map[string]mdbundle.Dependency{"queues": {}},
 			want: []string{
 				`dependency "queues" changes cardinality from many to one since the latest published version, aws-worker@1.2.0`,
-				"The variable becomes an object; on upgrade the field's connections are removed and the user connects one source.",
+				"The variable becomes an object.",
+				"Release channels upgrade every environment on the same major version, and the upgrade removes the field's connections.",
+				"If more than one line goes into the field, none connects until you remove the extra lines.",
+				"Publish this change as a new major version.",
 			},
 		},
 		{

@@ -95,7 +95,10 @@ func WarnCardinalityChanges(ctx context.Context, published PublishedBundleAPI, b
 		}
 		effect := "The variable becomes a map; the existing line becomes a set of one."
 		if now == bundle.CardinalityOne {
-			effect = "The variable becomes an object; on upgrade the field's connections are removed and the user connects one source."
+			effect = "The variable becomes an object. " +
+				"Release channels upgrade every environment on the same major version, and the upgrade removes the field's connections. " +
+				"If more than one line goes into the field, none connects until you remove the extra lines. " +
+				"Publish this change as a new major version."
 		}
 		fmt.Fprintln(out, prettylogs.Orange(fmt.Sprintf(
 			"Warning: dependency %q changes cardinality from %s to %s since the latest published version, %s@%s. %s",
