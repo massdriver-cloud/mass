@@ -2,11 +2,16 @@ package instance_test
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"testing"
 	"time"
 
 	"github.com/massdriver-cloud/mass/internal/commands/instance"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/gql/gqltest"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -76,6 +81,15 @@ func (msf *MockStateFetcher) FetchState(ctx context.Context, stateURL string) (a
 	args := msf.Called(ctx, stateURL)
 	msf.FetchedStates = append(msf.FetchedStates, stateURL)
 	return args.Get(0), args.Error(1)
+}
+
+type stubAppliedVersionReader struct {
+	version string
+	err     error
+}
+
+func (s stubAppliedVersionReader) LastAppliedVersion(_ context.Context, _ string) (string, error) {
+	return s.version, s.err
 }
 
 func TestExportInstance(t *testing.T) {
@@ -198,11 +212,12 @@ func TestExportInstance(t *testing.T) {
 			tt.setupMocks(mockFS, mockBundleFetcher, mockResourceLister, mockResourceExporter, mockStateFetcher)
 
 			config := instance.ExportInstanceConfig{
-				FileSystem:       mockFS,
-				BundleFetcher:    mockBundleFetcher,
-				ResourceLister:   mockResourceLister,
-				ResourceExporter: mockResourceExporter,
-				StateFetcher:     mockStateFetcher,
+				FileSystem:           mockFS,
+				BundleFetcher:        mockBundleFetcher,
+				ResourceLister:       mockResourceLister,
+				ResourceExporter:     mockResourceExporter,
+				StateFetcher:         mockStateFetcher,
+				AppliedVersionReader: stubAppliedVersionReader{},
 			}
 
 			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
@@ -245,11 +260,12 @@ func TestExportInstance_FileSystemError(t *testing.T) {
 	mockFS.On("MkdirAll", mock.Anything, mock.Anything).Return(os.ErrPermission)
 
 	config := instance.ExportInstanceConfig{
-		FileSystem:       mockFS,
-		BundleFetcher:    &MockBundleFetcher{},
-		ResourceLister:   &MockResourceLister{},
-		ResourceExporter: &MockResourceExporter{},
-		StateFetcher:     &MockStateFetcher{},
+		FileSystem:           mockFS,
+		BundleFetcher:        &MockBundleFetcher{},
+		ResourceLister:       &MockResourceLister{},
+		ResourceExporter:     &MockResourceExporter{},
+		StateFetcher:         &MockStateFetcher{},
+		AppliedVersionReader: stubAppliedVersionReader{},
 	}
 
 	ctx := t.Context()
@@ -257,4 +273,166 @@ func TestExportInstance_FileSystemError(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to create directory")
+}
+
+func TestExportInstance_BundleVersion(t *testing.T) {
+	tests := []struct {
+		name        string
+		reader      stubAppliedVersionReader
+		wantVersion string
+	}{
+		{name: "uses the last applied version", reader: stubAppliedVersionReader{version: "2.0.0"}, wantVersion: "2.0.0"},
+		{name: "falls back to the deployed version", reader: stubAppliedVersionReader{}, wantVersion: "1.0.0"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			inst := &types.Instance{
+				ID:              "ecomm-prod-db",
+				Status:          "PROVISIONED",
+				DeployedVersion: "1.0.0",
+				Bundle:          &types.Bundle{Name: "aws-rds-postgres"},
+				Component:       &types.Component{ID: "db"},
+			}
+
+			mockFS := &MockFileSystem{}
+			mockFS.On("MkdirAll", "/tmp/export/db", os.FileMode(0755)).Return(nil)
+			mockBundleFetcher := &MockBundleFetcher{}
+			mockBundleFetcher.On("FetchBundle", mock.Anything, "aws-rds-postgres", tt.wantVersion, "/tmp/export/db").Return(nil)
+			mockResourceLister := &MockResourceLister{}
+			mockResourceLister.On("ListInstanceResources", mock.Anything, "ecomm-prod-db").Return([]types.Resource{}, nil)
+
+			config := instance.ExportInstanceConfig{
+				FileSystem:           mockFS,
+				BundleFetcher:        mockBundleFetcher,
+				ResourceLister:       mockResourceLister,
+				ResourceExporter:     &MockResourceExporter{},
+				StateFetcher:         &MockStateFetcher{},
+				AppliedVersionReader: tt.reader,
+			}
+
+			err := instance.ExportInstanceWithConfig(t.Context(), &config, inst, "/tmp/export")
+
+			require.NoError(t, err)
+			mockBundleFetcher.AssertExpectations(t)
+		})
+	}
+}
+
+func TestExportInstance_AppliedVersionError(t *testing.T) {
+	inst := &types.Instance{
+		ID:              "ecomm-prod-db",
+		Status:          "PROVISIONED",
+		DeployedVersion: "1.0.0",
+		Bundle:          &types.Bundle{Name: "aws-rds-postgres"},
+		Component:       &types.Component{ID: "db"},
+	}
+
+	config := instance.ExportInstanceConfig{
+		FileSystem:           &MockFileSystem{},
+		BundleFetcher:        &MockBundleFetcher{},
+		ResourceLister:       &MockResourceLister{},
+		ResourceExporter:     &MockResourceExporter{},
+		StateFetcher:         &MockStateFetcher{},
+		AppliedVersionReader: stubAppliedVersionReader{err: errors.New("connection refused")},
+	}
+
+	err := instance.ExportInstanceWithConfig(t.Context(), &config, inst, "/tmp/export")
+
+	require.ErrorContains(t, err, "connection refused")
+}
+
+func TestDefaultAppliedVersionReader(t *testing.T) {
+	tests := []struct {
+		name     string
+		response gqltest.Response
+		want     string
+	}{
+		{
+			name:     "returns the last applied version",
+			response: gqltest.RespondWithData(map[string]any{"instance": map[string]any{"lastAppliedVersion": "2.0.0"}}),
+			want:     "2.0.0",
+		},
+		{
+			name:     "returns empty when the version is null",
+			response: gqltest.RespondWithData(map[string]any{"instance": map[string]any{"lastAppliedVersion": nil}}),
+			want:     "",
+		},
+		{
+			name:     "returns empty when the server does not have the field",
+			response: gqltest.RespondWithError(`Cannot query field "lastAppliedVersion" on type "Instance".`),
+			want:     "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := gqltest.NewClient(tt.response)
+			reader := &instance.DefaultAppliedVersionReader{Client: client, OrganizationID: "acme"}
+
+			got, err := reader.LastAppliedVersion(t.Context(), "ecomm-prod-db")
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+			reqs := client.Requests()
+			require.Len(t, reqs, 1)
+			assert.Equal(t, map[string]any{"organizationId": "acme", "id": "ecomm-prod-db"}, reqs[0].Variables)
+		})
+	}
+}
+
+func TestDefaultAppliedVersionReader_OtherErrors(t *testing.T) {
+	client := gqltest.NewClient(gqltest.RespondWithError(`Instance not found`))
+	reader := &instance.DefaultAppliedVersionReader{Client: client, OrganizationID: "acme"}
+
+	_, err := reader.LastAppliedVersion(t.Context(), "ecomm-prod-db")
+
+	require.ErrorContains(t, err, "Instance not found")
+}
+
+func TestDefaultStateFetcherUsesBasicAuth(t *testing.T) {
+	const orgID = "acme"
+
+	tests := []struct {
+		name   string
+		apiKey string
+	}{
+		{name: "personal access token", apiKey: "mds_testtoken"},
+		{name: "legacy api key", apiKey: "legacykey"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			t.Setenv("MASSDRIVER_PROFILE", "")
+
+			var gotUser, gotPass string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var ok bool
+				gotUser, gotPass, ok = r.BasicAuth()
+				if !ok {
+					w.WriteHeader(http.StatusUnauthorized)
+					return
+				}
+				_, _ = w.Write([]byte(`{"version":4,"serial":1}`))
+			}))
+			defer srv.Close()
+
+			client, err := massdriver.NewClient(
+				massdriver.WithAPIKey(tc.apiKey),
+				massdriver.WithOrganizationID(orgID),
+				massdriver.WithBaseURL(srv.URL),
+			)
+			require.NoError(t, err)
+
+			fetcher := &instance.DefaultStateFetcher{Client: client}
+			state, err := fetcher.FetchState(t.Context(), srv.URL+"/state/proj-env-inst/src")
+			require.NoError(t, err)
+
+			assert.Equal(t, orgID, gotUser)
+			assert.Equal(t, tc.apiKey, gotPass)
+			assert.Equal(t, map[string]any{"version": float64(4), "serial": float64(1)}, state)
+		})
+	}
 }

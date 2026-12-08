@@ -244,7 +244,7 @@ func runDeploymentLogs(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 	if tailErr != nil && !errors.Is(tailErr, context.Canceled) {
-		return tailErr
+		return fmt.Errorf("tail logs for deployment %s: %w", deploymentID, tailErr)
 	}
 	return nil
 }

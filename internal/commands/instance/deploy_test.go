@@ -1,10 +1,15 @@
 package instance_test
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/massdriver-cloud/mass/internal/commands/instance"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/deployments"
@@ -29,6 +34,10 @@ type fakeDeployAPI struct {
 
 	finalDeployment  *types.Deployment
 	getDeploymentErr error
+	// getFailures is how many of the next GetDeployment calls fail.
+	getFailures int
+
+	tailErr error
 }
 
 func (f *fakeDeployAPI) GetInstance(_ context.Context, id string) (*types.Instance, error) {
@@ -66,12 +75,15 @@ func (f *fakeDeployAPI) GetDeployment(_ context.Context, _ string) (*types.Deplo
 	if f.getDeploymentErr != nil {
 		return nil, f.getDeploymentErr
 	}
+	if f.getFailures > 0 {
+		f.getFailures--
+		return nil, errors.New("502 Bad Gateway")
+	}
 	return f.finalDeployment, nil
 }
 
 func (f *fakeDeployAPI) TailLogs(_ context.Context, _ string, _ io.Writer) error {
-	// Not used by these tests (none set LogWriter).
-	return nil
+	return f.tailErr
 }
 
 // newDeployFake spins up a fake wired for the happy-path shape: one instance
@@ -116,21 +128,87 @@ func TestRunDeployReusesLastConfig(t *testing.T) {
 }
 
 func TestRunDeployWithParamsReplacesConfig(t *testing.T) {
-	api := newDeployFake(map[string]any{"size": "small"}, "COMPLETED")
 	instance.DeploymentStatusSleep = 0 //nolint:reassign // intentionally overriding sleep duration in tests
-
 	t.Setenv("MEMORY_AMT", "6")
-	opts := instance.DeployOptions{
-		Params: map[string]any{"size": "${MEMORY_AMT}GB"},
-	}
+	t.Setenv("MASS_TEST_QUOTED", `say "hi" \ bye`)
+	t.Setenv("MASS_TEST_KEY", "tier")
 
-	if _, err := instance.RunDeploy(t.Context(), api, "ecomm-prod-cache", opts); err != nil {
-		t.Fatal(err)
+	tests := []struct {
+		name        string
+		params      map[string]any
+		want        map[string]any
+		wantWarning string
+	}{
+		{
+			name:   "braced var set",
+			params: map[string]any{"size": "${MEMORY_AMT}GB"},
+			want:   map[string]any{"size": "6GB"},
+		},
+		{
+			name:   "bare var set",
+			params: map[string]any{"size": "$MEMORY_AMT"},
+			want:   map[string]any{"size": "6"},
+		},
+		{
+			name:        "unset var kept literally",
+			params:      map[string]any{"password": "hunter$UNSET_MASS_VAR"},
+			want:        map[string]any{"password": "hunter$UNSET_MASS_VAR"},
+			wantWarning: "$UNSET_MASS_VAR",
+		},
+		{
+			name:   "value with quotes and backslash stays one string",
+			params: map[string]any{"greeting": "${MASS_TEST_QUOTED}", "other": "kept"},
+			want:   map[string]any{"greeting": `say "hi" \ bye`, "other": "kept"},
+		},
+		{
+			name:   "map key expands",
+			params: map[string]any{"${MASS_TEST_KEY}": "gold"},
+			want:   map[string]any{"tier": "gold"},
+		},
+		{
+			name:   "double dollar escapes",
+			params: map[string]any{"price": "$$MEMORY_AMT"},
+			want:   map[string]any{"price": "$MEMORY_AMT"},
+		},
+		{
+			name: "jq expressions in nested params kept",
+			params: map[string]any{
+				"automation": map[string]any{
+					"filters": []any{"select(.status == $status) | {action: $action}"},
+					"memory":  "${MEMORY_AMT}",
+					"retries": 3,
+				},
+			},
+			want: map[string]any{
+				"automation": map[string]any{
+					"filters": []any{"select(.status == $status) | {action: $action}"},
+					"memory":  "6",
+					"retries": float64(3),
+				},
+			},
+			wantWarning: "$action, $status",
+		},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			api := newDeployFake(map[string]any{"size": "small"}, "COMPLETED")
+			var warnings bytes.Buffer
+			opts := instance.DeployOptions{Params: tt.params, Warnings: &warnings}
 
-	wantParams := map[string]any{"size": "6GB"}
-	if !reflect.DeepEqual(api.gotCreateInput.Params, wantParams) {
-		t.Errorf("got params %v, wanted %v", api.gotCreateInput.Params, wantParams)
+			if _, err := instance.RunDeploy(t.Context(), api, "ecomm-prod-cache", opts); err != nil {
+				t.Fatal(err)
+			}
+
+			if !reflect.DeepEqual(api.gotCreateInput.Params, tt.want) {
+				t.Errorf("got params %v, wanted %v", api.gotCreateInput.Params, tt.want)
+			}
+			if tt.wantWarning == "" && warnings.Len() != 0 {
+				t.Errorf("unexpected warning %q", warnings.String())
+			}
+			if tt.wantWarning != "" && !strings.Contains(warnings.String(), tt.wantWarning) {
+				t.Errorf("warning %q does not mention %q", warnings.String(), tt.wantWarning)
+			}
+		})
 	}
 }
 
@@ -233,5 +311,55 @@ func TestRunDeployFailsWhenDeploymentFails(t *testing.T) {
 
 	if _, err := instance.RunDeploy(t.Context(), api, "ecomm-prod-cache", instance.DeployOptions{}); err == nil {
 		t.Fatal("expected error, got nil")
+	}
+}
+
+func TestRunDeployTimeoutIsAnError(t *testing.T) {
+	api := newDeployFake(map[string]any{}, "RUNNING")
+	instance.DeploymentStatusSleep = 0 //nolint:reassign // intentionally overriding sleep duration in tests
+	defaultTimeout := instance.DeploymentTimeout
+	instance.DeploymentTimeout = time.Nanosecond                      //nolint:reassign // intentionally overriding timeout in tests
+	t.Cleanup(func() { instance.DeploymentTimeout = defaultTimeout }) //nolint:reassign // restore for later tests
+
+	dep, err := instance.RunDeploy(t.Context(), api, "ecomm-prod-cache", instance.DeployOptions{})
+	if err == nil {
+		t.Fatalf("got deployment %v and nil error, want a timeout error", dep)
+	}
+	for _, want := range []string{"dep-1 is still RUNNING", "mass deployment logs dep-1"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %q, want it to contain %q", err, want)
+		}
+	}
+}
+
+func TestRunDeployPollsWhenTheLogTailFails(t *testing.T) {
+	instance.DeploymentStatusSleep = 0 //nolint:reassign // intentionally overriding sleep duration in tests
+
+	for _, tc := range []struct {
+		status      string
+		getFailures int
+		wantErr     string
+	}{
+		{status: "COMPLETED"},
+		{status: "FAILED", wantErr: "deployment dep-1 in status FAILED"},
+		{status: "COMPLETED", getFailures: 2},
+	} {
+		status, wantErr := tc.status, tc.wantErr
+		t.Run(fmt.Sprintf("%s after %d failed reads", status, tc.getFailures), func(t *testing.T) {
+			api := newDeployFake(map[string]any{"size": "small"}, status)
+			api.tailErr = errors.New("absinthe socket closed")
+			api.getFailures = tc.getFailures
+
+			dep, err := instance.RunDeploy(t.Context(), api, "ecomm-prod-cache", instance.DeployOptions{LogWriter: io.Discard})
+			if wantErr == "" && err != nil {
+				t.Fatalf("RunDeploy: %v", err)
+			}
+			if wantErr != "" && (err == nil || err.Error() != wantErr) {
+				t.Fatalf("err = %v, want %q", err, wantErr)
+			}
+			if dep.Status != status {
+				t.Errorf("status = %s, want %s", dep.Status, status)
+			}
+		})
 	}
 }

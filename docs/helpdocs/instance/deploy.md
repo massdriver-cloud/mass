@@ -16,13 +16,19 @@ Redeploy with the same configuration as the last deployment:
 mass instance deploy ecomm-prod-vpc
 ```
 
-Deploy with a new full configuration. Files support bash interpolation.
+Deploy with a new full configuration.
 
 ```shell
 mass instance deploy ecomm-prod-vpc --params=params.json
 mass instance deploy ecomm-prod-vpc --params=params.tfvars
 mass instance deploy ecomm-prod-vpc --params=params.yaml
 mass instance deploy ecomm-prod-vpc --params=params.toml
+```
+
+`$VAR` and `${VAR}` in params are replaced with environment variables that are set. A reference to a variable that is not set stays as written, and the CLI prints a warning naming it. Write `$$` for a literal `$`, for example in a jq program:
+
+```json
+{"region": "${AWS_REGION}", "filter": "select(.status == $$status)"}
 ```
 
 Deploy with configuration read from STDIN:
