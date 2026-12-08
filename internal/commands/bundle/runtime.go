@@ -55,6 +55,9 @@ func ResolveSource(ctx context.Context, api RuntimeAPI, appDir string, keep bool
 	if err != nil {
 		return "", noop, err
 	}
+	if err = bundle.CheckRuntimeConstraint(application); err != nil {
+		return "", noop, err
+	}
 	if _, found := bundle.AppRuntime(application); !found {
 		return appDir, noop, nil
 	}

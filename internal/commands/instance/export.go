@@ -9,9 +9,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"github.com/Khan/genqlient/graphql"
 	"github.com/massdriver-cloud/mass/internal/oci"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/gql"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/types"
 	"oras.land/oras-go/v2/content/file"
 )
@@ -47,13 +50,20 @@ type StateFetcher interface {
 	FetchState(ctx context.Context, stateURL string) (any, error)
 }
 
+// AppliedVersionReader reads the bundle version of the last provision that ran against an instance's state,
+// even if it failed or was aborted. It returns an empty string when the server has no such version.
+type AppliedVersionReader interface {
+	LastAppliedVersion(ctx context.Context, instanceID string) (string, error)
+}
+
 // ExportInstanceConfig holds the dependencies needed to export an instance.
 type ExportInstanceConfig struct {
-	FileSystem       FileSystem
-	BundleFetcher    BundleFetcher
-	ResourceLister   ResourceLister
-	ResourceExporter ResourceExporter
-	StateFetcher     StateFetcher
+	FileSystem           FileSystem
+	BundleFetcher        BundleFetcher
+	ResourceLister       ResourceLister
+	ResourceExporter     ResourceExporter
+	StateFetcher         StateFetcher
+	AppliedVersionReader AppliedVersionReader
 }
 
 // DefaultFileSystem is the production FileSystem implementation backed by the os package.
@@ -136,8 +146,10 @@ func (dsf *DefaultStateFetcher) FetchState(ctx context.Context, stateURL string)
 	if err != nil {
 		return nil, err
 	}
-	if auth := dsf.Client.Config().Credentials.AuthHeaderValue; auth != "" {
-		req.Header.Set("Authorization", auth)
+	// The state backend only accepts Basic id:secret, so personal access tokens,
+	// which the SDK sends as Bearer, must be re-encoded here.
+	if creds := dsf.Client.Config().Credentials; creds.ID != "" && creds.Secret != "" {
+		req.SetBasicAuth(creds.ID, creds.Secret)
 	}
 
 	resp, err := http.DefaultClient.Do(req)
@@ -164,6 +176,46 @@ func (dsf *DefaultStateFetcher) FetchState(ctx context.Context, stateURL string)
 	return result, nil
 }
 
+const lastAppliedVersionQuery = `query instanceLastAppliedVersion($organizationId: ID!, $id: ID!) {
+  instance(organizationId: $organizationId, id: $id) { lastAppliedVersion }
+}`
+
+// DefaultAppliedVersionReader is the production AppliedVersionReader backed by the v2 GraphQL API.
+type DefaultAppliedVersionReader struct {
+	Client         graphql.Client
+	OrganizationID string
+}
+
+// LastAppliedVersion returns the instance's lastAppliedVersion, or an empty string when it is null or the server
+// does not have the field.
+func (r *DefaultAppliedVersionReader) LastAppliedVersion(ctx context.Context, instanceID string) (string, error) {
+	var data struct {
+		Instance struct {
+			LastAppliedVersion *string `json:"lastAppliedVersion"`
+		} `json:"instance"`
+	}
+	req := &graphql.Request{
+		OpName:    "instanceLastAppliedVersion",
+		Query:     lastAppliedVersionQuery,
+		Variables: map[string]any{"organizationId": r.OrganizationID, "id": instanceID},
+	}
+	if err := r.Client.MakeRequest(ctx, req, &graphql.Response{Data: &data}); err != nil {
+		if isUnknownLastAppliedVersionField(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	if data.Instance.LastAppliedVersion == nil {
+		return "", nil
+	}
+	return *data.Instance.LastAppliedVersion, nil
+}
+
+// A server older than the lastAppliedVersion field rejects the query with this validation error.
+func isUnknownLastAppliedVersionField(err error) bool {
+	return strings.Contains(err.Error(), `Cannot query field "lastAppliedVersion"`)
+}
+
 // RunExport fetches an instance by slug or ID and exports it to the current directory.
 func RunExport(ctx context.Context, mdClient *massdriver.Client, instanceSlugOrID string) error {
 	inst, err := mdClient.Instances.Get(ctx, instanceSlugOrID)
@@ -182,6 +234,10 @@ func ExportInstance(ctx context.Context, mdClient *massdriver.Client, inst *type
 		ResourceLister:   &DefaultResourceLister{Client: mdClient},
 		ResourceExporter: &DefaultResourceExporter{Client: mdClient},
 		StateFetcher:     &DefaultStateFetcher{Client: mdClient},
+		AppliedVersionReader: &DefaultAppliedVersionReader{
+			Client:         gql.NewV2Client(mdClient.Config()),
+			OrganizationID: mdClient.Config().OrganizationID,
+		},
 	}
 
 	return ExportInstanceWithConfig(ctx, &config, inst, baseDirectory)
@@ -198,6 +254,14 @@ func ExportInstanceWithConfig(ctx context.Context, config *ExportInstanceConfig,
 		return nil
 	}
 
+	version, versionErr := bundleVersion(ctx, config, inst)
+	if versionErr != nil {
+		return fmt.Errorf("failed to read the last applied version of instance %s: %w", inst.ID, versionErr)
+	}
+	if version == "" {
+		return fmt.Errorf("instance %s has no deployed version", inst.ID)
+	}
+
 	directory := filepath.Join(baseDirectory, inst.Component.ID)
 	if err := config.FileSystem.MkdirAll(directory, 0755); err != nil {
 		return fmt.Errorf("failed to create directory for instance %s: %w", inst.ID, err)
@@ -209,7 +273,7 @@ func ExportInstanceWithConfig(ctx context.Context, config *ExportInstanceConfig,
 		}
 	}
 
-	if err := writeBundleWithConfig(ctx, config, inst, directory); err != nil {
+	if err := config.BundleFetcher.FetchBundle(ctx, inst.Bundle.Name, version, directory); err != nil {
 		return fmt.Errorf("failed to write bundle for instance %s: %w", inst.ID, err)
 	}
 
@@ -251,10 +315,6 @@ func validateInstanceExport(inst *types.Instance) error {
 		if inst.Bundle.Name == "" {
 			return fmt.Errorf("instance %s bundle name is empty", inst.ID)
 		}
-
-		if inst.DeployedVersion == "" {
-			return fmt.Errorf("instance %s has no deployed version", inst.ID)
-		}
 	}
 
 	return nil
@@ -271,8 +331,16 @@ func writeParamsFileWithConfig(config *ExportInstanceConfig, params map[string]a
 	return config.FileSystem.WriteFile(paramsFilePath, data, 0644)
 }
 
-func writeBundleWithConfig(ctx context.Context, config *ExportInstanceConfig, inst *types.Instance, directory string) error {
-	return config.BundleFetcher.FetchBundle(ctx, inst.Bundle.Name, inst.DeployedVersion, directory)
+// A failed or aborted upgrade can leave its resources in the state, so the bundle must be the one that last ran.
+func bundleVersion(ctx context.Context, config *ExportInstanceConfig, inst *types.Instance) (string, error) {
+	lastApplied, err := config.AppliedVersionReader.LastAppliedVersion(ctx, inst.ID)
+	if err != nil {
+		return "", err
+	}
+	if lastApplied != "" {
+		return lastApplied, nil
+	}
+	return inst.DeployedVersion, nil
 }
 
 func writeResourceWithConfig(ctx context.Context, config *ExportInstanceConfig, r *types.Resource, directory string) error {

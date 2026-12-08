@@ -8,7 +8,7 @@ Validates `massdriver.yaml`, dereferences its schemas, and generates IaC input d
 mass bundle build [path] [flags]
 ```
 
-An application that sets `app.runtime: <runtime>@<constraint>` is merged with the newest matching runtime and assembled in `.massdriver/build/`. See [Runtimes and Applications](https://docs.massdriver.cloud/bundle-development/runtimes-and-applications).
+An application that sets `app.runtime: <runtime>@<constraint>` is merged with the newest matching runtime and assembled in `.massdriver/build/`. The assembled `massdriver.yaml` pins `app.runtime` to the exact runtime version and keeps your constraint as `app.runtime_constraint`. Do not set `app.runtime_constraint` yourself. See [Runtimes and Applications](https://docs.massdriver.cloud/bundle-development/runtimes-and-applications).
 
 ## Flags
 
