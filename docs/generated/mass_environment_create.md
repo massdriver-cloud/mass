@@ -12,26 +12,13 @@ Create an environment
 
 # Create Environment
 
-Creates a new environment in a project.
-
-## Usage
-
-```bash
-mass environment create <slug> [flags]
-```
-
-## Flags
-
-- `--name, -n`: Environment name (defaults to slug if not provided)
+Creates an environment. The project comes from the start of its ID.
 
 ## Examples
 
 ```bash
-# Create an environment "dbbundle-test" (project "dbbundle" is parsed from slug)
-mass environment create dbbundle-test
-
-# Create an environment with a custom name
-mass environment create dbbundle-test --name "Database Test Environment"
+mass environment create ecomm-test
+mass environment create ecomm-test --name "Test" -a region=uswest
 ```
 
 
