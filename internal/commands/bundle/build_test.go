@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/massdriver-cloud/mass/internal/api"
 	mdbundle "github.com/massdriver-cloud/mass/internal/bundle"
 	cmdbundle "github.com/massdriver-cloud/mass/internal/commands/bundle"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver"
@@ -32,6 +31,7 @@ func (f fakePublishedBundleAPI) PublishedCardinalities(_ context.Context, _ stri
 func TestPublishedBundleAPILowercasesCardinality(t *testing.T) {
 	mock := gqltest.NewClient(gqltest.RespondWithData(map[string]any{
 		"bundle": map[string]any{
+			"id":      "aws-worker@1.2.0",
 			"version": "1.2.0",
 			"dependencies": []any{
 				map[string]any{"name": "network", "cardinality": "ONE"},
@@ -39,7 +39,6 @@ func TestPublishedBundleAPILowercasesCardinality(t *testing.T) {
 			},
 		},
 	}))
-	t.Cleanup(api.SetTransportForTest(mock))
 	mdClient, err := massdriver.NewClient(massdriver.WithGQLClient(mock), massdriver.WithOrganizationID("test-org"))
 	if err != nil {
 		t.Fatalf("failed to build test client: %v", err)

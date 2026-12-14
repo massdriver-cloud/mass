@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/massdriver-cloud/mass/internal/api"
 	"github.com/massdriver-cloud/mass/internal/bundle"
 	"github.com/massdriver-cloud/mass/internal/prettylogs"
 	"github.com/massdriver-cloud/mass/internal/resourcetype"
@@ -57,13 +56,13 @@ func NewPublishedBundleAPI(c *massdriver.Client) PublishedBundleAPI { return pub
 type publishedBundleAPI struct{ c *massdriver.Client }
 
 func (a publishedBundleAPI) PublishedCardinalities(ctx context.Context, name string) (string, map[string]string, error) {
-	published, err := api.GetBundleDependencyCardinalities(ctx, a.c, name)
+	published, err := a.c.Bundles.Get(ctx, name)
 	if err != nil {
 		return "", nil, err
 	}
-	cardinalities := make(map[string]string, len(published.Cardinalities))
-	for field, cardinality := range published.Cardinalities {
-		cardinalities[field] = strings.ToLower(cardinality)
+	cardinalities := make(map[string]string, len(published.Dependencies))
+	for _, dep := range published.Dependencies {
+		cardinalities[dep.Name] = strings.ToLower(string(dep.Cardinality))
 	}
 	return published.Version, cardinalities, nil
 }
