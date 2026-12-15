@@ -53,7 +53,12 @@ func NewCmdDeployment() *cobra.Command {
 		Args:    cobra.ExactArgs(1),
 		RunE:    runDeploymentList,
 	}
-	addDeploymentListFlags(deploymentListCmd)
+	deploymentListCmd.Flags().IntP("limit", "n", 10, "Maximum number of deployments to return (max 100)")
+	deploymentListCmd.Flags().StringP("output", "o", "table", "Output format (table, json)")
+	deploymentListCmd.Flags().String("status", "", "Filter by status (pending, approved, running, completed, failed, aborted, rejected, proposed)")
+	deploymentListCmd.Flags().String("action", "", "Filter by action (provision, decommission, plan)")
+	deploymentListCmd.Flags().String("repo", "", "Filter by OCI repo name")
+	deploymentListCmd.Flags().String("bundle", "", "Filter by bundle version (name@version) or release channel (name@latest)")
 
 	deploymentLogsCmd := &cobra.Command{
 		Use:   "logs <deployment-id>",
@@ -144,15 +149,6 @@ func runDeploymentGet(cmd *cobra.Command, args []string) error {
 	}
 
 	return nil
-}
-
-func addDeploymentListFlags(c *cobra.Command) {
-	c.Flags().IntP("limit", "n", 10, "Maximum number of deployments to return (max 100)")
-	c.Flags().StringP("output", "o", "table", "Output format (table, json)")
-	c.Flags().String("status", "", "Filter by status (pending, approved, running, completed, failed, aborted, rejected, proposed)")
-	c.Flags().String("action", "", "Filter by action (provision, decommission, plan)")
-	c.Flags().String("repo", "", "Filter by OCI repo name")
-	c.Flags().String("bundle", "", "Filter by bundle version (name@version) or release channel (name@latest)")
 }
 
 func runDeploymentList(cmd *cobra.Command, args []string) error {

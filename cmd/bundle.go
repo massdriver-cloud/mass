@@ -134,7 +134,10 @@ func NewCmdBundle() *cobra.Command { //nolint:funlen // cobra command builders a
 		Args:    cobra.MaximumNArgs(1),
 		RunE:    runBundlePublish,
 	}
-	addBundlePublishFlags(bundlePublishCmd)
+	bundlePublishCmd.Flags().StringP("bundle-directory", "b", ".", "Path to a directory containing a massdriver.yaml file.")
+	bundlePublishCmd.Flags().BoolP("development", "d", false, "Publish the bundle as a development release.")
+	bundlePublishCmd.Flags().BoolP("fail-warnings", "f", false, "Fail on warnings from the linter")
+	bundlePublishCmd.Flags().BoolP("skip-lint", "s", false, "Skip linting")
 
 	bundleGetCmd := &cobra.Command{
 		Use:   "get <bundle-name>[@<version>]",
@@ -444,13 +447,6 @@ func runBundleLint(cmd *cobra.Command, args []string) error {
 	}
 
 	return nil
-}
-
-func addBundlePublishFlags(c *cobra.Command) {
-	c.Flags().StringP("bundle-directory", "b", ".", "Path to a directory containing a massdriver.yaml file.")
-	c.Flags().BoolP("development", "d", false, "Publish the bundle as a development release.")
-	c.Flags().BoolP("fail-warnings", "f", false, "Fail on warnings from the linter")
-	c.Flags().BoolP("skip-lint", "s", false, "Skip linting")
 }
 
 func runBundlePublish(cmd *cobra.Command, args []string) error {

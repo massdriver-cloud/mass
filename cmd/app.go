@@ -67,7 +67,10 @@ func newAppPublishCmd() *cobra.Command {
 		Args:  cobra.MaximumNArgs(1),
 		RunE:  runBundlePublish,
 	}
-	addBundlePublishFlags(c)
+	c.Flags().StringP("bundle-directory", "b", ".", "Path to a directory containing a massdriver.yaml file.")
+	c.Flags().BoolP("development", "d", false, "Publish the bundle as a development release.")
+	c.Flags().BoolP("fail-warnings", "f", false, "Fail on warnings from the linter")
+	c.Flags().BoolP("skip-lint", "s", false, "Skip linting")
 	return c
 }
 
@@ -164,7 +167,12 @@ func newAppHistoryCmd() *cobra.Command {
 		},
 	}
 	addEnvFlag(c)
-	addDeploymentListFlags(c)
+	c.Flags().IntP("limit", "n", 10, "Maximum number of deployments to return (max 100)")
+	c.Flags().StringP("output", "o", "table", "Output format (table, json)")
+	c.Flags().String("status", "", "Filter by status (pending, approved, running, completed, failed, aborted, rejected, proposed)")
+	c.Flags().String("action", "", "Filter by action (provision, decommission, plan)")
+	c.Flags().String("repo", "", "Filter by OCI repo name")
+	c.Flags().String("bundle", "", "Filter by bundle version (name@version) or release channel (name@latest)")
 	return c
 }
 
