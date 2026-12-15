@@ -165,6 +165,11 @@ func newInstanceDeployCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE:  runInstanceDeploy,
 	}
+	addInstanceDeployFlags(c)
+	return c
+}
+
+func addInstanceDeployFlags(c *cobra.Command) {
 	c.Flags().StringP("message", "m", "", "Add a message when deploying")
 	c.Flags().StringP("params", "p", "", "Path to params json, tfvars or yaml file. Use '-' to read from stdin. When provided, the full configuration is replaced. $VAR and ${VAR} expand from the environment when set; $$ is a literal $.")
 	c.Flags().StringArrayP("patch", "P", []string{}, "Patch the last deployed configuration using a JQ expression. Can be specified multiple times.")
@@ -173,7 +178,6 @@ func newInstanceDeployCmd() *cobra.Command {
 	c.Flags().BoolP("follow", "f", false, "Stream the deployment's logs to stdout until it completes")
 	c.MarkFlagsMutuallyExclusive("params", "patch")
 	c.MarkFlagsMutuallyExclusive("plan", "propose")
-	return c
 }
 
 func newInstanceCopyCmd() *cobra.Command {

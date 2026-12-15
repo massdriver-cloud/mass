@@ -2,6 +2,8 @@
 
 Creates a bundle from a template. Run it with no flags to be prompted, or set `--name` and `--template-name` to skip the prompts.
 
+With `--name` and `--runtime`, it writes an application that runs on a runtime instead of using a template. See [Runtimes and Applications](https://docs.massdriver.cloud/bundle-development/runtimes-and-applications).
+
 Templates come from `MASSDRIVER_TEMPLATES_PATH`, or `templates_path` in your profile. List them with `mass bundle template list`.
 
 See [Bundle Templates](https://docs.massdriver.cloud/bundle-development/publishing/bundle-templates).
@@ -19,4 +21,7 @@ mass bundle new -n foo -t opentofu-module -c network=massdriver/vpc \
 # Populate params from a Helm chart's values.yaml
 mass bundle new -n foo -t helm-chart -c network=massdriver/vpc \
   -p ./chart/values.yaml
+
+# An application on a runtime
+mass bundle new -n billing-api --runtime lambda@~1.2 -c database=postgresql
 ```

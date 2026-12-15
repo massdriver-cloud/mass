@@ -1,6 +1,7 @@
 package bundle
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +14,9 @@ import (
 
 // RunNew creates a new bundle from the given template data.
 func RunNew(data *templates.TemplateData) error {
+	if data.Runtime != "" && data.TemplateName != "" {
+		return errors.New("an application on a runtime cannot also use a template")
+	}
 	if data.TemplateName == "" {
 		return generateBasicBundle(data)
 	}
@@ -45,6 +49,9 @@ func generateBasicBundle(data *templates.TemplateData) error {
 	}
 
 	content := generateMassdriverYAML(data)
+	if data.Runtime != "" {
+		content = generateApplicationYAML(data)
+	}
 
 	outputPath := filepath.Join(data.OutputDir, "massdriver.yaml")
 	if err := os.WriteFile(outputPath, []byte(content), 0600); err != nil {
@@ -52,6 +59,33 @@ func generateBasicBundle(data *templates.TemplateData) error {
 	}
 
 	return nil
+}
+
+func generateApplicationYAML(data *templates.TemplateData) string {
+	return fmt.Sprintf(`# Massdriver Application Specification
+# https://docs.massdriver.cloud/bundle-development/runtimes-and-applications
+
+schema: draft-07
+name: %q
+description: %q
+version: "0.1.0"
+
+app:
+  runtime: %q
+
+`, data.Name, data.Description, data.Runtime) + dependenciesYAML(data.Connections)
+}
+
+func dependenciesYAML(connections []templates.Connection) string {
+	if len(connections) == 0 {
+		return "dependencies: {}\n"
+	}
+	var sb strings.Builder
+	sb.WriteString("dependencies:\n")
+	for _, dep := range connections {
+		fmt.Fprintf(&sb, "  %s:\n    resource_type: %s\n    required: true\n", dep.Name, dep.ResourceType)
+	}
+	return sb.String()
 }
 
 func generateMassdriverYAML(data *templates.TemplateData) string {
@@ -74,16 +108,7 @@ params:
 
 `, data.Name, data.Description)
 
-	var sb strings.Builder
-	if len(data.Connections) == 0 {
-		sb.WriteString("dependencies: {}\n")
-	} else {
-		sb.WriteString("dependencies:\n")
-		for _, dep := range data.Connections {
-			fmt.Fprintf(&sb, "  %s:\n    resource_type: %s\n    required: true\n", dep.Name, dep.ResourceType)
-		}
-	}
-	yaml += sb.String()
+	yaml += dependenciesYAML(data.Connections)
 
 	yaml += `
 resources: {}

@@ -36,6 +36,7 @@ func Execute() {
 	rootCmd.PersistentFlags().String("profile", "", "Configuration profile to use (overrides MASSDRIVER_PROFILE and the active profile)")
 
 	rootCmd.AddCommand(NewCmdAlpha())
+	rootCmd.AddCommand(NewCmdApp())
 	rootCmd.AddCommand(NewCmdBundle())
 	rootCmd.AddCommand(NewCmdComponent())
 	rootCmd.AddCommand(NewCmdConfig())
