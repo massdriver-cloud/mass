@@ -73,6 +73,9 @@ type DeployOptions struct {
 	// the proposal is created and does not poll or stream logs. Not valid with
 	// ActionPlan (plans are non-destructive and need no approval gate).
 	Propose bool
+	// Version runs this bundle version without setting it on the instance.
+	// Empty runs the instance's version. Proposals ignore it.
+	Version string
 	// LogWriter, when non-nil, switches deployment-status output for live log
 	// streaming via the GraphQL subscriptions API. The status-polling chatter
 	// is suppressed; only log lines and the final outcome are written.
@@ -116,33 +119,17 @@ func RunDeploy(ctx context.Context, api DeployAPI, name string, opts DeployOptio
 		Action:  action,
 		Message: opts.Message,
 		Params:  params,
+		Version: opts.Version,
 	})
 	if err != nil {
 		return deployment, err
 	}
 
-	var waitErr error
 	if opts.LogWriter != nil {
-		deployment, waitErr = waitForDeploymentWithLogs(ctx, api, deployment.ID, opts.LogWriter)
-	} else {
-		deployment, waitErr = waitForDeployment(ctx, api, deployment.ID, DeploymentTimeout)
+		return waitForDeploymentWithLogs(ctx, api, deployment.ID, opts.LogWriter)
 	}
-	if waitErr != nil {
-		return deployment, &DeploymentCreatedError{Err: waitErr}
-	}
-	return deployment, nil
+	return waitForDeployment(ctx, api, deployment.ID, DeploymentTimeout)
 }
-
-// DeploymentCreatedError is a failure after the deployment was created: it
-// failed, timed out, or its logs broke off. It may have changed the cloud, so
-// callers must not undo what the deployment was created for.
-type DeploymentCreatedError struct {
-	Err error
-}
-
-func (e *DeploymentCreatedError) Error() string { return e.Err.Error() }
-
-func (e *DeploymentCreatedError) Unwrap() error { return e.Err }
 
 func resolveDeployParams(inst *types.Instance, params map[string]any, patchQueries []string, warnings io.Writer) (map[string]any, error) {
 	var result map[string]any

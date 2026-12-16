@@ -272,6 +272,23 @@ func TestRunDeployWithPlanAction(t *testing.T) {
 	}
 }
 
+func TestRunDeployPlanWithVersion(t *testing.T) {
+	api := newDeployFake(map[string]any{"size": "small"}, "COMPLETED")
+	instance.DeploymentStatusSleep = 0 //nolint:reassign // intentionally overriding sleep duration in tests
+
+	_, err := instance.RunDeploy(t.Context(), api, "ecomm-prod-cache", instance.DeployOptions{
+		Action:  deployments.ActionPlan,
+		Version: "~1.9",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if api.gotCreateInput.Version != "~1.9" {
+		t.Errorf("got version %q, wanted ~1.9", api.gotCreateInput.Version)
+	}
+}
+
 func TestRunDeployProposeDoesNotPoll(t *testing.T) {
 	api := newDeployFake(map[string]any{"size": "small"}, "COMPLETED")
 	api.deployment = &types.Deployment{ID: "dep-1", Status: "PROPOSED"}
@@ -309,13 +326,8 @@ func TestRunDeployFailsWhenDeploymentFails(t *testing.T) {
 	api := newDeployFake(map[string]any{}, "FAILED")
 	instance.DeploymentStatusSleep = 0 //nolint:reassign // intentionally overriding sleep duration in tests
 
-	_, err := instance.RunDeploy(t.Context(), api, "ecomm-prod-cache", instance.DeployOptions{})
-	if err == nil {
+	if _, err := instance.RunDeploy(t.Context(), api, "ecomm-prod-cache", instance.DeployOptions{}); err == nil {
 		t.Fatal("expected error, got nil")
-	}
-	var created *instance.DeploymentCreatedError
-	if !errors.As(err, &created) {
-		t.Errorf("err = %v, want a DeploymentCreatedError", err)
 	}
 }
 
