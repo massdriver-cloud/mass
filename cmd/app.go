@@ -301,13 +301,13 @@ func runAppDeploy(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// withRestoredVersion puts back the instance's previous version after a
-// deployment that changed it could not be created.
+// withRestoredVersion puts back the instance's previous version when the
+// deployment that needed the new one was never created.
 func withRestoredVersion(ctx context.Context, err error, instanceID string, restore func(context.Context) error) error {
-	if restoreErr := restore(ctx); restoreErr != nil {
-		return fmt.Errorf("%w (and putting back the version of `%s` failed: %w)", err, instanceID, restoreErr)
+	restored, err := app.RestoreVersion(ctx, err, instanceID, restore)
+	if restored {
+		fmt.Printf("↩️  Instance `%s` put back on its previous version\n", instanceID)
 	}
-	fmt.Fprintf(os.Stderr, "↩️  Instance `%s` put back on its previous version\n", instanceID)
 	return err
 }
 

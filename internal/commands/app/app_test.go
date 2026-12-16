@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -26,6 +27,8 @@ type fakeAPI struct {
 	listInputs  []deployments.ListInput
 	calls       []string
 	copyErr     error
+	// failVersionSet makes the Nth SetInstanceVersion call fail, counting from 1.
+	failVersionSet int
 }
 
 func (f *fakeAPI) GetComponent(_ context.Context, id string) (*types.Component, error) {
@@ -71,6 +74,9 @@ func (f *fakeAPI) GetInstance(_ context.Context, id string) (*types.Instance, er
 func (f *fakeAPI) SetInstanceVersion(_ context.Context, id, version string) (*types.Instance, error) {
 	f.versionSets = append(f.versionSets, id+"@"+version)
 	f.calls = append(f.calls, "version")
+	if len(f.versionSets) == f.failVersionSet {
+		return nil, errors.New("version update refused")
+	}
 	return &types.Instance{ID: id}, nil
 }
 

@@ -34,9 +34,7 @@ func RunPromote(ctx context.Context, api API, appID, from, to string, in instanc
 		return "", nil, err
 	}
 	if _, err = api.CopyInstance(ctx, sourceID, targetID, in); err != nil {
-		if restoreErr := restore(ctx); restoreErr != nil {
-			return "", nil, fmt.Errorf("%w (and putting back the version of `%s` failed: %w)", err, targetID, restoreErr)
-		}
+		_, err = RestoreVersion(ctx, err, targetID, restore)
 		return "", nil, err
 	}
 

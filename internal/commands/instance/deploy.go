@@ -121,11 +121,28 @@ func RunDeploy(ctx context.Context, api DeployAPI, name string, opts DeployOptio
 		return deployment, err
 	}
 
+	var waitErr error
 	if opts.LogWriter != nil {
-		return waitForDeploymentWithLogs(ctx, api, deployment.ID, opts.LogWriter)
+		deployment, waitErr = waitForDeploymentWithLogs(ctx, api, deployment.ID, opts.LogWriter)
+	} else {
+		deployment, waitErr = waitForDeployment(ctx, api, deployment.ID, DeploymentTimeout)
 	}
-	return waitForDeployment(ctx, api, deployment.ID, DeploymentTimeout)
+	if waitErr != nil {
+		return deployment, &DeploymentCreatedError{Err: waitErr}
+	}
+	return deployment, nil
 }
+
+// DeploymentCreatedError is a failure after the deployment was created: it
+// failed, timed out, or its logs broke off. It may have changed the cloud, so
+// callers must not undo what the deployment was created for.
+type DeploymentCreatedError struct {
+	Err error
+}
+
+func (e *DeploymentCreatedError) Error() string { return e.Err.Error() }
+
+func (e *DeploymentCreatedError) Unwrap() error { return e.Err }
 
 func resolveDeployParams(inst *types.Instance, params map[string]any, patchQueries []string, warnings io.Writer) (map[string]any, error) {
 	var result map[string]any
