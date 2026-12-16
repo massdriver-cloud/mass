@@ -30,6 +30,7 @@ type TemplateData struct {
 	RepoName           string            `json:"repoName"`
 	RepoNameEncoded    string            `json:"repoNameEncoded"`
 	ResourceTypes      []string          `json:"resourceTypes"`
+	Runtime            string            `json:"runtime"`
 }
 
 // Connection represents a bundle connection with a name and artifact definition reference.

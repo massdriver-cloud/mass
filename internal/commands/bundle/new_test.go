@@ -186,6 +186,50 @@ func TestGenerateBasicBundleNoConnections(t *testing.T) {
 	}
 }
 
+func TestGenerateApplicationOnRuntime(t *testing.T) {
+	writePath := path.Join(t.TempDir(), "billing-api")
+
+	data := &templates.TemplateData{
+		OutputDir:   writePath,
+		Name:        "billing-api",
+		Description: "Billing API",
+		Runtime:     "lambda@~1.2",
+		Connections: []templates.Connection{{Name: "database", ResourceType: "postgresql"}},
+	}
+	checkErr(cmdbundle.RunNew(data), t)
+
+	application, err := bundle.ReadSpec(writePath)
+	checkErr(err, t)
+
+	name, constraint, found, err := bundle.ParseAppRuntime(application)
+	checkErr(err, t)
+	if !found || name != "lambda" || constraint != "~1.2" {
+		t.Errorf("got runtime %q@%q (found %v), wanted lambda@~1.2", name, constraint, found)
+	}
+
+	runtime := map[string]any{"name": "lambda", "provides": []any{"runtime"}}
+	ref := bundle.RuntimeRef{Name: "lambda", Constraint: "~1.2", Version: "1.2.0"}
+	merged, _, err := bundle.MergeApplication(runtime, application, ref)
+	checkErr(err, t)
+
+	deps, _ := merged["dependencies"].(map[string]any)
+	if _, ok := deps["database"]; !ok {
+		t.Errorf("expected the database dependency in the merged bundle, got %v", deps)
+	}
+}
+
+func TestNewRejectsRuntimeWithTemplate(t *testing.T) {
+	data := &templates.TemplateData{
+		OutputDir:    t.TempDir(),
+		Name:         "billing-api",
+		TemplateName: "opentofu",
+		Runtime:      "lambda@~1.2",
+	}
+	if err := cmdbundle.RunNew(data); err == nil {
+		t.Error("expected an error when both a template and a runtime are set")
+	}
+}
+
 func mockTemplateData(writePath string) *templates.TemplateData {
 	return &templates.TemplateData{
 		OutputDir:         writePath,

@@ -41,6 +41,7 @@ type bundleNew struct {
 	connections  []string
 	outputDir    string
 	paramsDir    string
+	runtime      string
 }
 
 type bundleList struct {
@@ -121,6 +122,9 @@ func NewCmdBundle() *cobra.Command { //nolint:funlen // cobra command builders a
 	bundleNewCmd.Flags().StringSliceVarP(&bundleNewInput.connections, "connections", "c", []string{}, "Connections and names to add to the bundle - example: network=massdriver/vpc")
 	bundleNewCmd.Flags().StringVarP(&bundleNewInput.outputDir, "output-directory", "o", ".", "Directory to output the new bundle")
 	bundleNewCmd.Flags().StringVarP(&bundleNewInput.paramsDir, "params-directory", "p", "", "Path with existing params to use - opentofu module directory or helm chart values.yaml")
+	bundleNewCmd.Flags().StringVar(&bundleNewInput.runtime, "runtime", "", "Create an application that runs on this runtime (e.g. lambda@~1.2). Setting this along with --name will disable the interactive prompt.")
+	bundleNewCmd.MarkFlagsMutuallyExclusive("runtime", "template-name")
+	bundleNewCmd.MarkFlagsMutuallyExclusive("runtime", "params-directory")
 
 	bundlePublishCmd := &cobra.Command{
 		Use:     "publish [path]",
@@ -277,6 +281,7 @@ func runBundleNewFlags(input *bundleNew) (*templates.TemplateData, error) {
 		TemplateName:       input.templateName,
 		Connections:        connectionData,
 		ExistingParamsPath: input.paramsDir,
+		Runtime:            input.runtime,
 	}
 
 	return templateData, nil
@@ -285,9 +290,13 @@ func runBundleNewFlags(input *bundleNew) (*templates.TemplateData, error) {
 func runBundleNew(cmd *cobra.Command, input *bundleNew) error {
 	ctx := context.Background()
 
+	if input.runtime != "" && input.name == "" {
+		return errors.New("--runtime requires --name")
+	}
+
 	var templateData *templates.TemplateData
 	var runErr error
-	if input.name == "" || input.templateName == "" {
+	if input.name == "" || (input.templateName == "" && input.runtime == "") {
 		// run the interactive prompt
 		mdClient, err := newMassdriverClient(cmd)
 		if err != nil {
