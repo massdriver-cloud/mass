@@ -25,6 +25,7 @@ type fakeAPI struct {
 	copies      []string
 	listInputs  []deployments.ListInput
 	calls       []string
+	copyErr     error
 }
 
 func (f *fakeAPI) GetComponent(_ context.Context, id string) (*types.Component, error) {
@@ -76,6 +77,9 @@ func (f *fakeAPI) SetInstanceVersion(_ context.Context, id, version string) (*ty
 func (f *fakeAPI) CopyInstance(_ context.Context, sourceID, destinationID string, _ instances.CopyInput) (*types.Instance, error) {
 	f.copies = append(f.copies, sourceID+"->"+destinationID)
 	f.calls = append(f.calls, "copy")
+	if f.copyErr != nil {
+		return nil, f.copyErr
+	}
 	return &types.Instance{ID: destinationID}, nil
 }
 

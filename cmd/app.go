@@ -272,19 +272,43 @@ func runAppDeploy(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	if version != "" {
-		cmd.SilenceUsage = true
-		mdClient, clientErr := newMassdriverClient(cmd)
-		if clientErr != nil {
-			return fmt.Errorf("error initializing massdriver client: %w", clientErr)
-		}
-		if _, err = app.NewAPI(mdClient).SetInstanceVersion(ctx, instanceID, version); err != nil {
-			return err
-		}
-		fmt.Printf("✅ Instance `%s` set to version %s\n", instanceID, version)
+	if version == "" {
+		return runInstanceDeploy(cmd, []string{instanceID})
 	}
 
-	return runInstanceDeploy(cmd, []string{instanceID})
+	// The version is set on the instance before the deployment is created, so a
+	// plan or a proposal would change the instance before anyone approved it.
+	plan, _ := cmd.Flags().GetBool("plan")
+	propose, _ := cmd.Flags().GetBool("propose")
+	if plan || propose {
+		return fmt.Errorf("@%s can't be combined with --plan or --propose yet: the version would change before the plan runs or the proposal is approved", version)
+	}
+
+	cmd.SilenceUsage = true
+	mdClient, err := newMassdriverClient(cmd)
+	if err != nil {
+		return fmt.Errorf("error initializing massdriver client: %w", err)
+	}
+	restore, err := app.SetVersion(ctx, app.NewAPI(mdClient), instanceID, version)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("✅ Instance `%s` set to version %s\n", instanceID, version)
+
+	if err = runInstanceDeploy(cmd, []string{instanceID}); err != nil {
+		return withRestoredVersion(ctx, err, instanceID, restore)
+	}
+	return nil
+}
+
+// withRestoredVersion puts back the instance's previous version after a
+// deployment that changed it could not be created.
+func withRestoredVersion(ctx context.Context, err error, instanceID string, restore func(context.Context) error) error {
+	if restoreErr := restore(ctx); restoreErr != nil {
+		return fmt.Errorf("%w (and putting back the version of `%s` failed: %w)", err, instanceID, restoreErr)
+	}
+	fmt.Fprintf(os.Stderr, "↩️  Instance `%s` put back on its previous version\n", instanceID)
+	return err
 }
 
 func runAppPromote(cmd *cobra.Command, args []string) error {
@@ -315,7 +339,7 @@ func runAppPromote(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("error initializing massdriver client: %w", err)
 	}
 
-	targetID, err := app.RunPromote(ctx, app.NewAPI(mdClient), args[0], from, to, copyInput, os.Stdout)
+	targetID, restore, err := app.RunPromote(ctx, app.NewAPI(mdClient), args[0], from, to, copyInput, os.Stdout)
 	if err != nil {
 		return err
 	}
@@ -326,7 +350,7 @@ func runAppPromote(cmd *cobra.Command, args []string) error {
 	}
 	deployment, err := instance.RunDeploy(ctx, instance.NewDeployAPI(mdClient), targetID, opts)
 	if err != nil {
-		return err
+		return withRestoredVersion(ctx, err, targetID, restore)
 	}
 	reportDeployOutcome(ctx, mdClient, deployments.ActionProvision, targetID, propose, deployment)
 	return nil
