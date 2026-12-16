@@ -22,7 +22,7 @@ func SetVersion(ctx context.Context, api API, instanceID, version string) (func(
 	}
 	return func(ctx context.Context) error {
 		if previous == "" {
-			return fmt.Errorf("`%s` had no version before, so it stays on %s", instanceID, version)
+			return fmt.Errorf("it had no version before, so it stays on %s", version)
 		}
 		_, restoreErr := api.SetInstanceVersion(ctx, instanceID, previous)
 		return restoreErr

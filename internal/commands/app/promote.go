@@ -34,8 +34,11 @@ func RunPromote(ctx context.Context, api API, appID, from, to string, in instanc
 		return "", nil, err
 	}
 	if _, err = api.CopyInstance(ctx, sourceID, targetID, in); err != nil {
-		_, err = RestoreVersion(ctx, err, targetID, restore)
-		return "", nil, err
+		restored, restoreErr := RestoreVersion(ctx, err, targetID, restore)
+		if restored {
+			fmt.Fprintf(out, "↩️  Instance `%s` put back on its previous version\n", targetID)
+		}
+		return "", nil, restoreErr
 	}
 
 	fmt.Fprintf(out, "✅ `%s` set to %s with the configuration of `%s`\n", targetID, source.DeployedVersion, sourceID)

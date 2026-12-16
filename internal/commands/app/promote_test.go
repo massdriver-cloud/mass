@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/massdriver-cloud/mass/internal/commands/app"
@@ -102,6 +103,16 @@ func TestRunPromotePutsBackTheVersion(t *testing.T) {
 		want := []string{"billing-prod-api@1.9.0", "billing-prod-api@~1.8"}
 		if !slices.Equal(api.versionSets, want) {
 			t.Errorf("got version sets %v, want %v", api.versionSets, want)
+		}
+	})
+
+	t.Run("when putting back fails too", func(t *testing.T) {
+		api := newAPI()
+		api.copyErr = errors.New("copy failed")
+		api.failVersionSet = 2
+		_, _, err := app.RunPromote(t.Context(), api, "billing-api", "dev", "prod", instances.CopyInput{}, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "putting back the version of `billing-prod-api` failed") {
+			t.Fatalf("err = %v, want it to say putting back failed", err)
 		}
 	})
 }
