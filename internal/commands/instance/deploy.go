@@ -73,6 +73,9 @@ type DeployOptions struct {
 	// the proposal is created and does not poll or stream logs. Not valid with
 	// ActionPlan (plans are non-destructive and need no approval gate).
 	Propose bool
+	// Version runs this bundle version without setting it on the instance.
+	// Empty runs the instance's version. Proposals ignore it.
+	Version string
 	// LogWriter, when non-nil, switches deployment-status output for live log
 	// streaming via the GraphQL subscriptions API. The status-polling chatter
 	// is suppressed; only log lines and the final outcome are written.
@@ -116,6 +119,7 @@ func RunDeploy(ctx context.Context, api DeployAPI, name string, opts DeployOptio
 		Action:  action,
 		Message: opts.Message,
 		Params:  params,
+		Version: opts.Version,
 	})
 	if err != nil {
 		return deployment, err

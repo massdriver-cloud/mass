@@ -272,6 +272,12 @@ func runAppDeploy(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	// A plan previews the version without setting it, so a later plain deploy
+	// still ships what the instance was on.
+	if plan, _ := cmd.Flags().GetBool("plan"); plan {
+		return deployInstance(cmd, instanceID, version)
+	}
+
 	if version != "" {
 		cmd.SilenceUsage = true
 		mdClient, clientErr := newMassdriverClient(cmd)
@@ -284,7 +290,7 @@ func runAppDeploy(cmd *cobra.Command, args []string) error {
 		fmt.Printf("✅ Instance `%s` set to version %s\n", instanceID, version)
 	}
 
-	return runInstanceDeploy(cmd, []string{instanceID})
+	return deployInstance(cmd, instanceID, "")
 }
 
 func runAppPromote(cmd *cobra.Command, args []string) error {

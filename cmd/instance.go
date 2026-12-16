@@ -313,9 +313,11 @@ func confirmDecommission(cmd *cobra.Command, name string) (bool, error) {
 }
 
 func runInstanceDeploy(cmd *cobra.Command, args []string) error {
-	ctx := context.Background()
+	return deployInstance(cmd, args[0], "")
+}
 
-	name := args[0]
+func deployInstance(cmd *cobra.Command, name, version string) error {
+	ctx := context.Background()
 
 	action := resolveDeployAction(cmd)
 
@@ -347,6 +349,7 @@ func runInstanceDeploy(cmd *cobra.Command, args []string) error {
 		Message:      msg,
 		PatchQueries: patchQueries,
 		Propose:      propose,
+		Version:      version,
 		Warnings:     os.Stderr,
 	}
 	// A proposed deployment doesn't run until it's approved, so there are no
