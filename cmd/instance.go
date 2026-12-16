@@ -316,8 +316,6 @@ func runInstanceDeploy(cmd *cobra.Command, args []string) error {
 	return deployInstance(cmd, args[0], "")
 }
 
-// deployInstance runs the deploy flags against an instance. A non-empty
-// version runs that release without setting it on the instance.
 func deployInstance(cmd *cobra.Command, name, version string) error {
 	ctx := context.Background()
 
