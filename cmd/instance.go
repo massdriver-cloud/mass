@@ -383,38 +383,36 @@ func deployInstance(cmd *cobra.Command, name, version string) error {
 		return fmt.Errorf("error initializing massdriver client: %w", err)
 	}
 
+	opts.OnStarted = func() { reportDeployStarted(ctx, mdClient, action, name) }
+
 	deployment, err := instance.RunDeploy(ctx, instance.NewDeployAPI(mdClient), name, opts)
 	if err != nil {
 		return err
 	}
 
-	reportDeployOutcome(ctx, mdClient, action, name, propose, deployment)
+	if propose {
+		reportDeployProposed(ctx, mdClient, name, deployment)
+	}
 	return nil
 }
 
-// reportDeployOutcome prints the user-facing summary after a deployment is
-// created. Provision runs report their progress via the status-polling /
-// log-follow output, so they get no extra line here.
-func reportDeployOutcome(ctx context.Context, mdClient *massdriver.Client, action deployments.Action, name string, propose bool, deployment *types.Deployment) {
-	url := mdClient.URLs.Helper(ctx).InstanceURL(name)
-
-	if propose {
-		fmt.Printf("✅ Deployment `%s` proposed for instance `%s` (awaiting approval)\n", deployment.ID, name)
-		fmt.Printf("   Approve with: mass deployment approve %s\n", deployment.ID)
-		fmt.Printf("   Reject with:  mass deployment reject %s\n", deployment.ID)
-		fmt.Printf("🔗 %s\n", url)
-		return
-	}
-
+func reportDeployStarted(ctx context.Context, mdClient *massdriver.Client, action deployments.Action, name string) {
 	switch action {
 	case deployments.ActionDecommission:
 		fmt.Printf("✅ Instance `%s` decommission started\n", name)
-		fmt.Printf("🔗 %s\n", url)
 	case deployments.ActionPlan:
 		fmt.Printf("✅ Plan started for instance `%s` (dry run — no changes are applied)\n", name)
-		fmt.Printf("🔗 %s\n", url)
 	case deployments.ActionProvision:
+		return
 	}
+	fmt.Printf("🔗 %s\n", mdClient.URLs.Helper(ctx).InstanceURL(name))
+}
+
+func reportDeployProposed(ctx context.Context, mdClient *massdriver.Client, name string, deployment *types.Deployment) {
+	fmt.Printf("✅ Deployment `%s` proposed for instance `%s` (awaiting approval)\n", deployment.ID, name)
+	fmt.Printf("   Approve with: mass deployment approve %s\n", deployment.ID)
+	fmt.Printf("   Reject with:  mass deployment reject %s\n", deployment.ID)
+	fmt.Printf("🔗 %s\n", mdClient.URLs.Helper(ctx).InstanceURL(name))
 }
 
 func readParams(path string) (map[string]any, error) {

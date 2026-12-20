@@ -83,6 +83,9 @@ type DeployOptions struct {
 	// Warnings receives a notice naming any `$VAR` or `${VAR}` in Params with no matching
 	// environment variable. Nil discards it.
 	Warnings io.Writer
+	// OnStarted, when non-nil, is called once the deployment is created and
+	// before RunDeploy waits on it. It is not called for proposals.
+	OnStarted func()
 }
 
 // RunDeploy creates a new deployment for the named instance and polls until it
@@ -123,6 +126,10 @@ func RunDeploy(ctx context.Context, api DeployAPI, name string, opts DeployOptio
 	})
 	if err != nil {
 		return deployment, err
+	}
+
+	if opts.OnStarted != nil {
+		opts.OnStarted()
 	}
 
 	if opts.LogWriter != nil {
