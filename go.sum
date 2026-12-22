@@ -146,6 +146,8 @@ github.com/massdriver-cloud/airlock v0.0.10 h1:05wz7kovH09X1VMfHcjLWylYanoLFcxuD
 github.com/massdriver-cloud/airlock v0.0.10/go.mod h1:igJm33JvINiUtbyEspUeKUWyWewG+jYyxO1UDHqLp9Q=
 github.com/massdriver-cloud/massdriver-sdk-go v0.9.1 h1:OoCoaFkcGR821s1ykbOBXs4FIIZjBNfmYiHVBJeP4N8=
 github.com/massdriver-cloud/massdriver-sdk-go v0.9.1/go.mod h1:7jrCNOJn7xkDjviqa6AA7/nOYmv1y7OkEV+f7CDulbs=
+github.com/massdriver-cloud/massdriver-sdk-go v0.9.2 h1:YYkuk3hOcNY3MyV0JIma7bRaeW7vgoSmIFT6khQuIQQ=
+github.com/massdriver-cloud/massdriver-sdk-go v0.9.2/go.mod h1:7jrCNOJn7xkDjviqa6AA7/nOYmv1y7OkEV+f7CDulbs=
 github.com/massdriver-cloud/terraform-config-inspect v0.0.2 h1:Jc7BrhFHLbK7Epig6ShiEVMzQPPHVIOx0/BatvtEwtY=
 github.com/massdriver-cloud/terraform-config-inspect v0.0.2/go.mod h1:3AbDpWxIRMdMAg7FDmTJuVBhCGNwdm49cBIOmUHjqRg=
 github.com/mattn/go-colorable v0.1.2/go.mod h1:U0ppj6V5qS13XJ6of8GYAs25YV2eR4EVcfRqFIhoBtE=
