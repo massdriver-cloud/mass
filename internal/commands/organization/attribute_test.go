@@ -50,7 +50,11 @@ func (f *fakeAPI) CreateCustomAttribute(_ context.Context, in organizations.Crea
 
 func (f *fakeAPI) UpdateCustomAttribute(_ context.Context, id string, in organizations.UpdateCustomAttributeInput) (*types.CustomAttribute, error) {
 	f.gotUpdateID, f.gotUpdate = id, &in
-	return &types.CustomAttribute{ID: id, Key: "team", Values: in.Values}, nil
+	attr := &types.CustomAttribute{ID: id, Key: "team", Values: in.Values}
+	if in.Required != nil {
+		attr.Required = *in.Required
+	}
+	return attr, nil
 }
 
 func (f *fakeAPI) DeleteCustomAttribute(_ context.Context, id string) (*types.CustomAttribute, error) {
@@ -150,10 +154,11 @@ func TestRunAttributeUpdate(t *testing.T) {
 		key      string
 		required *bool
 		wantID   string
+		wantOut  string
 		wantErr  string
 	}{
-		{name: "by key", key: "team", wantID: "id-team"},
-		{name: "key is case-insensitive", key: "TEAM", required: &yes, wantID: "id-team"},
+		{name: "by key", key: "team", wantID: "id-team", wantOut: "✅ Custom attribute `team` now allows: ops\n"},
+		{name: "key is case-insensitive", key: "TEAM", required: &yes, wantID: "id-team", wantOut: "✅ Custom attribute `team` now allows: ops (required: true)\n"},
 		{name: "unknown key", key: "cost", wantErr: `no custom attribute with key "cost"; see mass organization attribute list`},
 	}
 	for _, tt := range tests {
@@ -175,6 +180,9 @@ func TestRunAttributeUpdate(t *testing.T) {
 			}
 			if api.gotUpdate.Required != tt.required || !reflect.DeepEqual(api.gotUpdate.Values, []string{"ops"}) {
 				t.Errorf("update input = %+v", *api.gotUpdate)
+			}
+			if out.String() != tt.wantOut {
+				t.Errorf("output = %q, want %q", out.String(), tt.wantOut)
 			}
 		})
 	}

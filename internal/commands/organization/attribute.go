@@ -97,7 +97,11 @@ func RunAttributeUpdate(ctx context.Context, api AttributeAPI, key string, value
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "✅ Custom attribute `%s` now allows: %s\n", attr.Key, strings.Join(attr.Values, ", "))
+	requiredNote := ""
+	if required != nil {
+		requiredNote = fmt.Sprintf(" (required: %t)", attr.Required)
+	}
+	fmt.Fprintf(out, "✅ Custom attribute `%s` now allows: %s%s\n", attr.Key, strings.Join(attr.Values, ", "), requiredNote)
 	return nil
 }
 
