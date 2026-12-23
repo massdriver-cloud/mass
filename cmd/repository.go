@@ -56,6 +56,7 @@ func NewCmdRepository() *cobra.Command {
 	repositoryGetCmd := &cobra.Command{
 		Use:   "get <name>",
 		Short: "Get an OCI repository by name",
+		Long:  helpdocs.MustRender("repository/get"),
 		Args:  cobra.ExactArgs(1),
 		RunE:  runRepositoryGet,
 	}

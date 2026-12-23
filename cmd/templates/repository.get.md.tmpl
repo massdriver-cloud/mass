@@ -32,8 +32,24 @@ No attributes
 {{- end}}
 {{- if .MoreTags}}
 
-_Showing the newest {{len .ShownTags}} tags; more exist. Use `--tags <n>` (up to 100) or `--all` to show more._
+_Newest {{len .ShownTags}} shown. More: `--tags <n>` (max 100) or `--all`._
 {{- end}}
 {{- else}}
 No tags published
+{{- end}}
+
+## Release Channels
+{{- if .ReleaseChannels.Items}}
+
+| Channel | Tag |
+| ------- | --- |
+{{- range .ReleaseChannels.Items}}
+| `{{.Name}}` | `{{.Tag}}` |
+{{- end}}
+{{- if .ReleaseChannels.Next}}
+
+_More channels exist. Use `--all` to show them._
+{{- end}}
+{{- else}}
+No release channels
 {{- end}}
