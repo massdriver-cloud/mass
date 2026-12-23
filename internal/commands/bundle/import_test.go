@@ -66,6 +66,19 @@ ui: {}
 		},
 		{
 			name:   "null params",
+			mdyaml: importHeader + "params: null\n",
+			files:  map[string]string{"src/main.tf": `variable "new" {type = string}`},
+			want: importHeader + `params:
+  properties:
+    new:
+      title: new
+      type: string
+  required:
+    - new
+`,
+		},
+		{
+			name:   "tilde params",
 			mdyaml: importHeader + "params: ~\n",
 			files:  map[string]string{"src/main.tf": `variable "new" {type = string}`},
 			want: importHeader + `params:
