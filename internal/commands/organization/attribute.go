@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"os"
 	"strconv"
 	"strings"
 
@@ -32,30 +33,35 @@ func NewAttributeAPI(c *massdriver.Client) AttributeAPI { return c.Organizations
 // AttributeScopes are the values --scope accepts.
 var AttributeScopes = []string{"project", "environment", "component", "repo"}
 
-// RunAttributeList writes every custom attribute as a table or, with output "json", as JSON.
-func RunAttributeList(ctx context.Context, api AttributeAPI, output string, out io.Writer) error {
-	attrs, err := types.Collect(api.IterCustomAttributes(ctx, organizations.ListCustomAttributesInput{}))
-	if err != nil {
-		return err
+// RunAttributeList lists the custom attributes as a table or, with output
+// "json", as JSON.
+func RunAttributeList(ctx context.Context, api AttributeAPI, output string, out *os.File) error {
+	if output != "table" && output != "json" {
+		return fmt.Errorf("unsupported output format: %s", output)
 	}
-	switch output {
-	case "json":
-		data, marshalErr := json.MarshalIndent(attrs, "", "  ")
-		if marshalErr != nil {
-			return marshalErr
+	seq := api.IterCustomAttributes(ctx, organizations.ListCustomAttributesInput{})
+	if output == "json" {
+		attrs, err := types.Collect(seq)
+		if err != nil {
+			return err
+		}
+		if attrs == nil {
+			attrs = []types.CustomAttribute{}
+		}
+		data, err := json.MarshalIndent(attrs, "", "  ")
+		if err != nil {
+			return fmt.Errorf("failed to marshal to JSON: %w", err)
 		}
 		fmt.Fprintln(out, string(data))
 		return nil
-	case "table", "":
-		tbl := cli.NewTable("Key", "Scope", "Required", "Values").WithWriter(out)
-		for _, a := range attrs {
-			tbl.AddRow(a.Key, strings.ToLower(a.Scope), strconv.FormatBool(a.Required), strings.Join(a.Values, ", "))
-		}
-		tbl.Print()
-		return nil
-	default:
-		return fmt.Errorf("unsupported output format %q (use table or json)", output)
 	}
+	return cli.Paginate(seq, cli.PagerConfig[types.CustomAttribute]{
+		Columns: []string{"Key", "Scope", "Required", "Values"},
+		Row: func(a types.CustomAttribute) []string {
+			return []string{a.Key, strings.ToLower(a.Scope), strconv.FormatBool(a.Required), strings.Join(a.Values, ", ")}
+		},
+		Out: out,
+	})
 }
 
 // RunAttributeCreate declares a custom attribute.

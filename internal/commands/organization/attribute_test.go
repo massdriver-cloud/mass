@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"iter"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -68,23 +69,34 @@ func TestRunAttributeList(t *testing.T) {
 		api     *fakeAPI
 		output  string
 		want    []string
-		wantErr bool
+		wantErr string
 	}{
-		{name: "table", api: &fakeAPI{attrs: existing}, want: []string{"team", "project", "true", "ops, web", "owner", "environment"}},
+		{name: "table", api: &fakeAPI{attrs: existing}, output: "table", want: []string{"Key", "team", "project", "true", "ops, web", "owner", "environment"}},
 		{name: "json", api: &fakeAPI{attrs: existing}, output: "json", want: []string{`"key": "team"`, `"scope": "ENVIRONMENT"`}},
-		{name: "bad output", api: &fakeAPI{attrs: existing}, output: "yaml", wantErr: true},
-		{name: "list fails", api: &fakeAPI{listErr: errors.New("forbidden")}, wantErr: true},
+		{name: "empty json is an array", api: &fakeAPI{}, output: "json", want: []string{"[]"}},
+		{name: "bad output", api: &fakeAPI{attrs: existing}, output: "yaml", wantErr: "unsupported output format: yaml"},
+		{name: "list fails", api: &fakeAPI{listErr: errors.New("forbidden")}, output: "json", wantErr: "forbidden"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var out bytes.Buffer
-			err := organization.RunAttributeList(t.Context(), tt.api, tt.output, &out)
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("err = %v, wantErr %t", err, tt.wantErr)
+			f, err := os.CreateTemp(t.TempDir(), "out")
+			if err != nil {
+				t.Fatal(err)
 			}
+			err = organization.RunAttributeList(t.Context(), tt.api, tt.output, f)
+			if tt.wantErr != "" {
+				if err == nil || err.Error() != tt.wantErr {
+					t.Fatalf("got error %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			got, _ := os.ReadFile(f.Name())
 			for _, w := range tt.want {
-				if !strings.Contains(out.String(), w) {
-					t.Errorf("output missing %q:\n%s", w, out.String())
+				if !strings.Contains(string(got), w) {
+					t.Errorf("output missing %q:\n%s", w, got)
 				}
 			}
 		})
