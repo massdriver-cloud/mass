@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/massdriver-cloud/mass/internal/commands/repository"
 	"github.com/massdriver-cloud/mass/internal/oci"
 	"github.com/massdriver-cloud/mass/internal/prettylogs"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/gql"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/bundles"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/ocirepos"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"oras.land/oras-go/v2/content/file"
 )
@@ -24,7 +26,7 @@ func RunPull(ctx context.Context, mdClient *massdriver.Client, bundleName string
 		prettylogs.Underline(directory),
 	)
 
-	tag, tagErr := resolveTag(ctx, mdClient.Bundles, bundleName, version)
+	tag, tagErr := resolveTag(ctx, mdClient.Bundles, mdClient.OciRepos, bundleName, version)
 	if tagErr != nil {
 		return tagErr
 	}
@@ -71,11 +73,14 @@ type bundleGetter interface {
 	Get(ctx context.Context, id string) (*bundles.Bundle, error)
 }
 
-// resolveTag asks the server for `name@version`, which resolves an exact
-// version or any release channel in one request.
-func resolveTag(ctx context.Context, getter bundleGetter, bundleName string, version string) (string, error) {
+func resolveTag(ctx context.Context, getter bundleGetter, repos repository.RepoGetter, bundleName string, version string) (string, error) {
+	// The server resolves an exact version or any release channel in one
+	// request, however many tags the repository has.
 	b, err := getter.Get(ctx, bundleName+"@"+version)
 	if errors.Is(err, gql.ErrNotFound) {
+		if _, repoErr := repos.Get(ctx, bundleName, ocirepos.GetInput{TagsPageSize: 1, ChannelsPageSize: 1}); repoErr != nil {
+			return "", repository.NotFoundHint(repoErr, "bundle", bundleName)
+		}
 		return "", fmt.Errorf("version or release channel '%s' not found in OCI repo '%s'", version, bundleName)
 	}
 	if err != nil {

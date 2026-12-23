@@ -288,10 +288,9 @@ func resolveVersion(ctx context.Context, mdClient *massdriver.Client, name, vers
 	return nextVersion(name, version, exists, developmentRelease, time.Now())
 }
 
-// nextVersion applies the publish rule given whether the version is already
-// published. A development release of a version that already shipped would
-// sort before it and never resolve, so it is refused.
-func nextVersion(name, version string, exists bool, developmentRelease bool, now time.Time) (string, error) {
+// A development release of a version that already shipped would sort before
+// it and never resolve, so it is refused.
+func nextVersion(name, version string, exists, developmentRelease bool, now time.Time) (string, error) {
 	if exists {
 		if developmentRelease {
 			return "", fmt.Errorf("version %s already exists for resource type %s - cannot publish a development release for an existing version", version, name)

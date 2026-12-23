@@ -8,6 +8,7 @@ import (
 
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/gql"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/bundles"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/ocirepos"
 )
 
 type fakeBundleGetter struct {
@@ -24,11 +25,21 @@ func (f *fakeBundleGetter) Get(_ context.Context, id string) (*bundles.Bundle, e
 	return &bundles.Bundle{Version: f.version}, nil
 }
 
+type fakeRepos struct{ err error }
+
+func (f fakeRepos) Get(_ context.Context, id string, _ ocirepos.GetInput) (*ocirepos.OciRepo, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &ocirepos.OciRepo{ID: id}, nil
+}
+
 func TestResolveTag(t *testing.T) {
 	tests := []struct {
 		name    string
 		version string
 		getter  *fakeBundleGetter
+		repoErr error
 		wantID  string
 		want    string
 		wantErr string
@@ -55,6 +66,14 @@ func TestResolveTag(t *testing.T) {
 			wantErr: "version or release channel '9.9.9' not found in OCI repo 'aws-rds'",
 		},
 		{
+			name:    "repository missing",
+			version: "0.1.3",
+			getter:  &fakeBundleGetter{err: gql.ErrNotFound},
+			repoErr: gql.ErrNotFound,
+			wantID:  "aws-rds@0.1.3",
+			wantErr: "Create it with: mass bundle create aws-rds",
+		},
+		{
 			name:    "other errors are wrapped",
 			version: "0.1.3",
 			getter:  &fakeBundleGetter{err: errors.New("boom")},
@@ -64,7 +83,7 @@ func TestResolveTag(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := resolveTag(t.Context(), tt.getter, "aws-rds", tt.version)
+			got, err := resolveTag(t.Context(), tt.getter, fakeRepos{err: tt.repoErr}, "aws-rds", tt.version)
 			if tt.getter.gotID != tt.wantID {
 				t.Errorf("Get id = %q, want %q", tt.getter.gotID, tt.wantID)
 			}

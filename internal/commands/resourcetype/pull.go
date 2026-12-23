@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/massdriver-cloud/mass/internal/commands/repository"
 	"github.com/massdriver-cloud/mass/internal/oci"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/gql"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/ocirepos"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/resourcetypes"
 	"oras.land/oras-go/v2/content/file"
 )
@@ -19,7 +21,7 @@ func RunPull(ctx context.Context, mdClient *massdriver.Client, name, version, di
 		return "", "", repoErr
 	}
 
-	tag, tagErr := resolveTag(ctx, mdClient.ResourceTypes, name, version)
+	tag, tagErr := resolveTag(ctx, mdClient.ResourceTypes, mdClient.OciRepos, name, version)
 	if tagErr != nil {
 		return "", "", tagErr
 	}
@@ -47,17 +49,19 @@ type resourceTypeGetter interface {
 	Get(ctx context.Context, id string) (*resourcetypes.ResourceType, error)
 }
 
-// resolveTag asks the server for `name@version`, which resolves an exact
-// version or any release channel in one request. No version (or "latest")
-// asks for the bare name, which resolves to the newest stable release, or the
-// newest dev build when nothing stable is published.
-func resolveTag(ctx context.Context, getter resourceTypeGetter, name, version string) (string, error) {
+func resolveTag(ctx context.Context, getter resourceTypeGetter, repos repository.RepoGetter, name, version string) (string, error) {
+	// The server resolves an exact version or any release channel in one
+	// request. The bare name resolves to the newest stable release, or the
+	// newest dev build when nothing stable is published.
 	id := name
 	if version != "" && version != "latest" {
 		id = name + "@" + version
 	}
 	rt, err := getter.Get(ctx, id)
 	if errors.Is(err, gql.ErrNotFound) {
+		if _, repoErr := repos.Get(ctx, name, ocirepos.GetInput{TagsPageSize: 1, ChannelsPageSize: 1}); repoErr != nil {
+			return "", repository.NotFoundHint(repoErr, "resource-type", name)
+		}
 		if id == name {
 			return "", fmt.Errorf("no published versions found for resource type '%s'", name)
 		}

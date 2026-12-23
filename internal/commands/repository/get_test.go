@@ -95,16 +95,26 @@ func TestRunGet(t *testing.T) {
 		if len(repos.inputs) != 3 {
 			t.Fatalf("got %d calls, want 3", len(repos.inputs))
 		}
-		if in := repos.inputs[2]; in.TagsAfter != "t3" || in.ChannelsAfter != "" {
-			t.Errorf("third call = %+v, want TagsAfter t3 and no ChannelsAfter", in)
+		if in := repos.inputs[2]; in.TagsAfter != "t3" || in.ChannelsAfter != "" || in.ChannelsPageSize != 1 {
+			t.Errorf("third call = %+v, want TagsAfter t3 and channels exhausted (no After, page size 1)", in)
 		}
 	})
 
 	t.Run("tags out of range", func(t *testing.T) {
-		for _, n := range []int{-1, 101} {
+		for _, n := range []int{-1, 0, 101} {
 			if _, err := repository.RunGet(t.Context(), newRepos(), "aws-rds", n, false); err == nil {
 				t.Errorf("tags=%d: want an error", n)
 			}
+		}
+	})
+
+	t.Run("all stops on a cursor that does not advance", func(t *testing.T) {
+		repos := &fakeRepos{tags: map[string]types.Page[types.OciRepoTag]{
+			"":      tagPage("stuck", "0.2.0"),
+			"stuck": tagPage("stuck", "0.1.0"),
+		}}
+		if _, err := repository.RunGet(t.Context(), repos, "aws-rds", 10, true); err == nil || !strings.Contains(err.Error(), "twice") {
+			t.Fatalf("err = %v, want a repeated-cursor error", err)
 		}
 	})
 }

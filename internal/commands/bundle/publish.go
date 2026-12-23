@@ -10,6 +10,7 @@ import (
 	"github.com/massdriver-cloud/mass/internal/oci"
 	"github.com/massdriver-cloud/mass/internal/prettylogs"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/ocirepos"
 
 	"oras.land/oras-go/v2/content/memory"
 )
@@ -65,12 +66,18 @@ func RunPublish(ctx context.Context, b *bundle.Bundle, mdClient *massdriver.Clie
 	return nil
 }
 
-// getVersion checks whether the bundle's version is already published and
-// delegates to resolveVersion for the actual rule.
 func getVersion(ctx context.Context, mdClient *massdriver.Client, b *bundle.Bundle, developmentRelease bool) (string, error) {
 	getBundle := func(ctx context.Context, id string) error {
 		_, err := mdClient.Bundles.Get(ctx, id)
 		return err
+	}
+	if b.Version == "0.0.0" {
+		// The unversioned tag is republishable; only the repository must exist.
+		_, err := mdClient.OciRepos.Get(ctx, b.Name, ocirepos.GetInput{TagsPageSize: 1, ChannelsPageSize: 1})
+		if err != nil {
+			return "", repository.NotFoundHint(err, "bundle", b.Name)
+		}
+		return resolveVersion(b, false, developmentRelease)
 	}
 	exists, err := repository.VersionExists(ctx, mdClient.OciRepos, getBundle, "bundle", b.Name, b.Version)
 	if err != nil {
@@ -81,7 +88,7 @@ func getVersion(ctx context.Context, mdClient *massdriver.Client, b *bundle.Bund
 
 // resolveVersion returns the tag to publish under, refusing to overwrite an
 // existing non-development tag.
-func resolveVersion(b *bundle.Bundle, exists bool, developmentRelease bool) (string, error) {
+func resolveVersion(b *bundle.Bundle, exists, developmentRelease bool) (string, error) {
 	if b.Version != "0.0.0" && exists {
 		if !developmentRelease {
 			return "", fmt.Errorf("version %s already exists for bundle %s", b.Version, b.Name)
