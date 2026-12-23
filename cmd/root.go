@@ -46,6 +46,7 @@ func Execute() {
 	rootCmd.AddCommand(NewCmdEnvironment())
 	rootCmd.AddCommand(NewCmdEvent())
 	rootCmd.AddCommand(NewCmdInstance())
+	rootCmd.AddCommand(NewCmdOrganization())
 	rootCmd.AddCommand(NewCmdProject())
 	rootCmd.AddCommand(NewCmdRepository())
 	rootCmd.AddCommand(NewCmdResource())

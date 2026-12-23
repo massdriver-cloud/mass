@@ -45,6 +45,7 @@ Configure and deploying infrastructure and applications.
 * [mass environment](/cli/commands/mass_environment)	 - Environment management
 * [mass event](/cli/commands/mass_event)	 - Events, event types, and event destinations
 * [mass instance](/cli/commands/mass_instance)	 - Manage instances of IaC deployed in environments.
+* [mass organization](/cli/commands/mass_organization)	 - Organization settings
 * [mass project](/cli/commands/mass_project)	 - Project management
 * [mass repository](/cli/commands/mass_repository)	 - Manage OCI repositories (bundles and resource types)
 * [mass resource](/cli/commands/mass_resource)	 - Manage resources
