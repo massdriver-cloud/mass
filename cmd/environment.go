@@ -608,6 +608,10 @@ func runEnvironmentFork(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	if validateErr := environment.ValidateForkID(parentID, newLocalID); validateErr != nil {
+		return validateErr
+	}
+
 	if name == "" {
 		name = newLocalID
 	}
@@ -631,7 +635,7 @@ func runEnvironmentFork(cmd *cobra.Command, args []string) error {
 
 	env, err := mdClient.Environments.Fork(ctx, parentID, input)
 	if err != nil {
-		return err
+		return fmt.Errorf("forking %s into new-ID %q: %w", parentID, newLocalID, err)
 	}
 
 	fmt.Printf("✅ Environment `%s` forked from `%s`\n", env.ID, parentID)
