@@ -23,7 +23,10 @@ func RunBuild(buildPath string, b *bundle.Bundle, mdClient *massdriver.Client) e
 // ValidateSchema must run before dereferencing, which assumes a schema-valid
 // bundle. A fetch failure halts the build — the API owns the bundle format.
 func ValidateSchema(b *bundle.Bundle, serverURL string) error {
-	result := b.LintSchema(serverURL)
+	result := b.LintStepPaths()
+	if !result.HasErrors() {
+		result = b.LintSchema(serverURL)
+	}
 	if !result.HasErrors() {
 		return nil
 	}

@@ -38,6 +38,14 @@ func TestValidateSchema(t *testing.T) {
 		}
 	})
 
+	t.Run("bad step path is named before the schema is checked", func(t *testing.T) {
+		b := &mdbundle.Bundle{Name: "example", Params: params, Steps: []mdbundle.Step{{Path: "infra/db"}}}
+		err := cmdbundle.ValidateSchema(b, "http://127.0.0.1:0")
+		if err == nil || !strings.Contains(err.Error(), `step path "infra/db" must be one top-level directory name`) {
+			t.Fatalf("want a step path error, got: %v", err)
+		}
+	})
+
 	t.Run("unreachable schema is rejected", func(t *testing.T) {
 		b := &mdbundle.Bundle{Name: "example", Params: params}
 		if err := cmdbundle.ValidateSchema(b, "http://127.0.0.1:0"); err == nil {

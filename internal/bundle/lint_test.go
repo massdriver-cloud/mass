@@ -1,9 +1,11 @@
 package bundle_test
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/massdriver-cloud/mass/internal/bundle"
@@ -435,6 +437,43 @@ func TestLintProvides(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.ElementsMatch(t, tc.want, tc.bun.LintProvides().Issues)
+		})
+	}
+}
+
+func TestLintStepPaths(t *testing.T) {
+	tests := []struct {
+		name    string
+		path    string
+		wantErr bool
+	}{
+		{name: "src", path: "src"},
+		{name: "database", path: "database"},
+		{name: "underscore and dash", path: "app_db-2"},
+		{name: "63 characters", path: strings.Repeat("a", 63)},
+		{name: "nested path", path: "infra/db", wantErr: true},
+		{name: "dot-slash prefix", path: "./src", wantErr: true},
+		{name: "dot", path: ".", wantErr: true},
+		{name: "dot dot", path: "..", wantErr: true},
+		{name: "empty", path: "", wantErr: true},
+		{name: "uppercase", path: "Src", wantErr: true},
+		{name: "leading dash", path: "-src", wantErr: true},
+		{name: "trailing underscore", path: "src_", wantErr: true},
+		{name: "64 characters", path: strings.Repeat("a", 64), wantErr: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			b := &bundle.Bundle{Steps: []bundle.Step{{Path: tc.path, Provisioner: "opentofu"}}}
+			issues := b.LintStepPaths().Issues
+			if !tc.wantErr {
+				assert.Empty(t, issues)
+				return
+			}
+			assert.Equal(t, []bundle.LintIssue{{
+				Rule:     "step-path",
+				Severity: bundle.LintError,
+				Message:  fmt.Sprintf("step path %q must be one top-level directory name, such as \"src\": 1 to 63 lowercase letters, digits, '_' or '-', starting and ending with a letter or digit, with no '/'", tc.path),
+			}}, issues)
 		})
 	}
 }
