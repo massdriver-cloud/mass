@@ -12,23 +12,24 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-// GetFromPath imports a params schema from the given IaC path for the named template type.
-func GetFromPath(templateName, paramsPath string) (string, error) {
+// GetFromPath imports a params schema from the IaC at paramsPath, read with
+// the given step provisioner: opentofu, terraform, helm or bicep.
+func GetFromPath(provisioner, paramsPath string) (string, error) {
 	if paramsPath == "" {
 		return "", nil
 	}
 
 	fmt.Printf("Importing params from %s...\n", paramsPath)
 	var importResult result.SchemaResult
-	switch templateName {
-	case "terraform-module", "opentofu-module":
+	switch provisioner {
+	case "opentofu", "terraform":
 		importResult = opentofu.TofuToSchema(paramsPath)
-	case "helm-chart":
+	case "helm":
 		importResult = helm.HelmToSchema(filepath.Join(paramsPath, "values.yaml"))
-	case "bicep-template":
+	case "bicep":
 		importResult = bicep.BicepToSchema(paramsPath)
 	default:
-		return "", nil
+		return "", fmt.Errorf("cannot import params for provisioner %q; only opentofu, terraform, helm and bicep are supported", provisioner)
 	}
 
 	fmt.Print(importResult.PrettyDiags())

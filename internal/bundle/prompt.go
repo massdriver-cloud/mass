@@ -136,7 +136,11 @@ func getTemplate(t *templates.TemplateData) error {
 
 	t.TemplateName = templateName
 
-	paramsPath, paramsErr := getExistingParamsPath(templateName)
+	provisioner, provErr := templates.Provisioner(templateName)
+	if provErr != nil {
+		return provErr
+	}
+	paramsPath, paramsErr := getExistingParamsPath(provisioner)
 	if paramsErr != nil {
 		return paramsErr
 	}
@@ -230,11 +234,11 @@ func getOutputDir(t *templates.TemplateData) error {
 }
 
 //nolint:gocognit
-func getExistingParamsPath(templateName string) (string, error) {
+func getExistingParamsPath(provisioner string) (string, error) {
 	prompt := promptui.Prompt{}
 
-	switch templateName {
-	case "terraform-module", "opentofu-module":
+	switch provisioner {
+	case "opentofu", "terraform":
 		prompt.Label = "Path to an existing Terraform/OpenTofu module to generate a bundle from, leave blank to skip"
 		prompt.Validate = func(input string) error {
 			if input == "" {
@@ -256,7 +260,7 @@ func getExistingParamsPath(templateName string) (string, error) {
 			}
 			return nil
 		}
-	case "helm-chart":
+	case "helm":
 		prompt.Label = "Path to an existing Helm chart to generate a bundle from, leave blank to skip"
 		prompt.Validate = func(input string) error {
 			if input == "" {
@@ -277,7 +281,7 @@ func getExistingParamsPath(templateName string) (string, error) {
 			}
 			return nil
 		}
-	case "bicep-template":
+	case "bicep":
 		prompt.Label = "Path to an existing Bicep template file to generate a bundle from, leave blank to skip"
 		prompt.Validate = func(input string) error {
 			if input == "" {

@@ -2,11 +2,13 @@ package templates
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
 	sdkconfig "github.com/massdriver-cloud/massdriver-sdk-go/massdriver/config"
+	"gopkg.in/yaml.v3"
 )
 
 const envTemplatesPath = "MASSDRIVER_TEMPLATES_PATH"
@@ -75,6 +77,36 @@ func List() ([]string, error) {
 		}
 	}
 	return result, nil
+}
+
+// Provisioner returns the provisioner of the first step in the named
+// template's massdriver.yaml, such as "opentofu" or "helm", or "" when the
+// template has no steps.
+func Provisioner(templateName string) (string, error) {
+	templatesPath, err := getPath()
+	if err != nil {
+		return "", err
+	}
+	raw, err := os.ReadFile(filepath.Join(templatesPath, templateName, "massdriver.yaml"))
+	if err != nil {
+		return "", err
+	}
+	rendered, err := (&fileManager{templateData: &TemplateData{}}).renderFile(raw)
+	if err != nil {
+		return "", fmt.Errorf("render template %s: %w", templateName, err)
+	}
+	var spec struct {
+		Steps []struct {
+			Provisioner string `yaml:"provisioner"`
+		} `yaml:"steps"`
+	}
+	if err := yaml.Unmarshal(rendered, &spec); err != nil {
+		return "", fmt.Errorf("read steps of template %s: %w", templateName, err)
+	}
+	if len(spec.Steps) == 0 {
+		return "", nil
+	}
+	return spec.Steps[0].Provisioner, nil
 }
 
 // Render copies and renders the named template into the output directory specified in data.
