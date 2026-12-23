@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -145,6 +146,27 @@ func (b *Bundle) LintSchema(serverURL string) LintResult {
 		return result
 	}
 
+	return result
+}
+
+// stepPathPattern is the server's rule for steps[].path. The path is the
+// step's ID: Massdriver uses it as one segment in stash keys and deployment
+// step repositories, so it cannot contain "/" or be a dot path.
+var stepPathPattern = regexp.MustCompile(`^[a-z0-9]+(?:(?:_|__|-+)[a-z0-9]+)*$`)
+
+const maxStepPathLength = 63
+
+// LintStepPaths checks that each step path is one top-level directory name.
+func (b *Bundle) LintStepPaths() LintResult {
+	var result LintResult
+	for _, step := range b.Steps {
+		if len(step.Path) <= maxStepPathLength && stepPathPattern.MatchString(step.Path) {
+			continue
+		}
+		result.AddError("step-path", fmt.Sprintf(
+			"step path %q must be one top-level directory name, such as \"src\": 1 to %d lowercase letters, digits, '_' or '-', starting and ending with a letter or digit, with no '/'",
+			step.Path, maxStepPathLength))
+	}
 	return result
 }
 
