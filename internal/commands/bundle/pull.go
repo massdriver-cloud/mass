@@ -2,11 +2,14 @@ package bundle
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/massdriver-cloud/mass/internal/oci"
 	"github.com/massdriver-cloud/mass/internal/prettylogs"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/gql"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/bundles"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"oras.land/oras-go/v2/content/file"
 )
@@ -21,7 +24,7 @@ func RunPull(ctx context.Context, mdClient *massdriver.Client, bundleName string
 		prettylogs.Underline(directory),
 	)
 
-	tag, tagErr := resolveTag(ctx, mdClient, bundleName, version)
+	tag, tagErr := resolveTag(ctx, mdClient.Bundles, bundleName, version)
 	if tagErr != nil {
 		return tagErr
 	}
@@ -64,23 +67,19 @@ func pullToDirectory(ctx context.Context, mdClient *massdriver.Client, bundleNam
 	return descriptor, nil
 }
 
-func resolveTag(ctx context.Context, mdClient *massdriver.Client, bundleName string, version string) (string, error) {
-	repo, getErr := mdClient.OciRepos.Get(ctx, bundleName)
-	if getErr != nil {
-		return "", fmt.Errorf("failed to get OCI repo: %w", getErr)
-	}
+type bundleGetter interface {
+	Get(ctx context.Context, id string) (*bundles.Bundle, error)
+}
 
-	for _, t := range repo.Tags {
-		if t.Tag == version {
-			return version, nil
-		}
+// resolveTag asks the server for `name@version`, which resolves an exact
+// version or any release channel in one request.
+func resolveTag(ctx context.Context, getter bundleGetter, bundleName string, version string) (string, error) {
+	b, err := getter.Get(ctx, bundleName+"@"+version)
+	if errors.Is(err, gql.ErrNotFound) {
+		return "", fmt.Errorf("version or release channel '%s' not found in OCI repo '%s'", version, bundleName)
 	}
-
-	for _, channel := range repo.ReleaseChannels {
-		if version == channel.Name {
-			return channel.Tag, nil
-		}
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve bundle %s@%s: %w", bundleName, version, err)
 	}
-
-	return "", fmt.Errorf("version or release channel '%s' not found in OCI repo '%s'", version, bundleName)
+	return b.Version, nil
 }
