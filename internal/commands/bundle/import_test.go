@@ -51,6 +51,47 @@ ui: {}
 `,
 		},
 		{
+			name:   "empty params key",
+			mdyaml: importHeader + "params:\nui: {}\n",
+			files:  map[string]string{"src/main.tf": `variable "new" {type = string}`},
+			want: importHeader + `params:
+  properties:
+    new:
+      title: new
+      type: string
+  required:
+    - new
+ui: {}
+`,
+		},
+		{
+			name:   "null params",
+			mdyaml: importHeader + "params: null\n",
+			files:  map[string]string{"src/main.tf": `variable "new" {type = string}`},
+			want: importHeader + `params:
+  properties:
+    new:
+      title: new
+      type: string
+  required:
+    - new
+`,
+		},
+		{
+			name:   "empty properties and required keys",
+			mdyaml: importHeader + "params:\n  properties:\n  required:\nui: {}\n",
+			files:  map[string]string{"src/main.tf": `variable "new" {type = string}`},
+			want: importHeader + `params:
+  properties:
+    new:
+      title: new
+      type: string
+  required:
+    - new
+ui: {}
+`,
+		},
+		{
 			name:   "same-params",
 			mdyaml: importHeader + "params:\n  properties:\n    foo:\n      type: string\n  required:\n    - foo\nui: {}\n",
 			files:  map[string]string{"src/main.tf": `variable "foo" {type = string}`},
