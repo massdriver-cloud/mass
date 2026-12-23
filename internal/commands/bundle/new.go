@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/massdriver-cloud/mass/internal/bundle"
@@ -151,13 +152,20 @@ func replaceParams(mdYAMLPath, paramsYAML string) error {
 	// Templates may ship example params instead of a {{ paramsSchema }} slot,
 	// so the imported schema replaces whatever the template rendered, and
 	// ui:order falls back to "*" because the template's order names its own
-	// example fields.
-	var imported struct {
-		Params yaml3.Node `yaml:"params"`
-	}
+	// example fields. Only those lines are rewritten, since re-encoding the
+	// whole file would drop the template's blank lines.
+	var imported yaml3.Node
 	if err := yaml3.Unmarshal([]byte(paramsYAML), &imported); err != nil {
 		return err
 	}
+	var buf strings.Builder
+	enc := yaml3.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(&imported); err != nil {
+		return err
+	}
+	paramsBlock := strings.TrimSuffix(buf.String(), "\n")
+
 	raw, err := os.ReadFile(mdYAMLPath)
 	if err != nil {
 		return err
@@ -170,36 +178,49 @@ func replaceParams(mdYAMLPath, paramsYAML string) error {
 		return errors.New("massdriver.yaml is not a mapping")
 	}
 	root := doc.Content[0]
-	setKey(root, "params", &imported.Params)
-	if ui := mappingValue(root, "ui"); ui != nil && ui.Kind == yaml3.MappingNode {
-		setKey(ui, "ui:order", &yaml3.Node{Kind: yaml3.SequenceNode, Content: []*yaml3.Node{
-			{Kind: yaml3.ScalarNode, Value: "*", Style: yaml3.DoubleQuotedStyle},
-		}})
-	}
-	var buf strings.Builder
-	enc := yaml3.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(&doc); err != nil {
-		return err
-	}
-	return os.WriteFile(mdYAMLPath, []byte(buf.String()), 0600)
-}
+	lines := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
 
-func mappingValue(m *yaml3.Node, key string) *yaml3.Node {
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value == key {
-			return m.Content[i+1]
+	type splice struct {
+		first, last int
+		text        string
+	}
+	var splices []splice
+	if paramsKey, params := mappingPair(root, "params"); paramsKey != nil {
+		splices = append(splices, splice{paramsKey.Line, lastLine(params), paramsBlock})
+	} else {
+		lines = append(lines, paramsBlock)
+	}
+	if uiKey, ui := mappingPair(root, "ui"); uiKey != nil && ui.Kind == yaml3.MappingNode {
+		if orderKey, order := mappingPair(ui, "ui:order"); orderKey != nil {
+			indent := strings.Repeat(" ", orderKey.Column-1)
+			splices = append(splices, splice{orderKey.Line, lastLine(order), indent + "ui:order:\n" + indent + `  - "*"`})
 		}
 	}
-	return nil
+	// Later lines first, so earlier line numbers stay valid.
+	slices.SortFunc(splices, func(a, b splice) int { return b.first - a.first })
+	for _, sp := range splices {
+		lines = slices.Concat(lines[:sp.first-1], strings.Split(sp.text, "\n"), lines[sp.last:])
+	}
+	// #nosec G703 -- mdYAMLPath is the massdriver.yaml this command just rendered into the user-chosen output directory
+	return os.WriteFile(mdYAMLPath, []byte(strings.Join(lines, "\n")+"\n"), 0600)
 }
 
-func setKey(m *yaml3.Node, key string, value *yaml3.Node) {
+func mappingPair(m *yaml3.Node, key string) (*yaml3.Node, *yaml3.Node) {
 	for i := 0; i+1 < len(m.Content); i += 2 {
 		if m.Content[i].Value == key {
-			m.Content[i+1] = value
-			return
+			return m.Content[i], m.Content[i+1]
 		}
 	}
-	m.Content = append(m.Content, &yaml3.Node{Kind: yaml3.ScalarNode, Value: key}, value)
+	return nil, nil
+}
+
+func lastLine(n *yaml3.Node) int {
+	last := n.Line
+	if n.Kind == yaml3.ScalarNode && (n.Style&(yaml3.LiteralStyle|yaml3.FoldedStyle)) != 0 {
+		last += strings.Count(strings.TrimSuffix(n.Value, "\n"), "\n") + 1
+	}
+	for _, c := range n.Content {
+		last = max(last, lastLine(c))
+	}
+	return last
 }

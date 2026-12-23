@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/massdriver-cloud/mass/internal/bundle"
@@ -280,16 +281,22 @@ description: "{{ description }}"
 steps:
   - path: src
     provisioner: `+tt.provisioner+`
+
+# Inputs
 params:
   required:
     - instance_name
   properties:
     instance_name:
       type: string
+
+# Form layout
 ui:
   ui:order:
     - instance_name
     - "*"
+  instance_name:
+    ui:help: keep me
 `)
 			writeFile(path.Join(templatesDir, "iac", "src", "main.tf"), "# example\n")
 			t.Setenv("MASSDRIVER_TEMPLATES_PATH", templatesDir)
@@ -335,6 +342,11 @@ ui:
 			}
 			if got.Name != "foo" {
 				t.Errorf("name = %q, want foo", got.Name)
+			}
+			for _, keep := range []string{"provisioner: " + tt.provisioner + "\n\n# Inputs\nparams:\n", "\n\n# Form layout\nui:\n", "    ui:help: keep me\n"} {
+				if !strings.Contains(string(rendered), keep) {
+					t.Errorf("massdriver.yaml lost %q:\n%s", keep, rendered)
+				}
 			}
 		})
 	}
