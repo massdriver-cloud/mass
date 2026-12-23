@@ -3,7 +3,6 @@ package bundle
 import (
 	"context"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/massdriver-cloud/mass/internal/bundle"
@@ -11,6 +10,7 @@ import (
 	"github.com/massdriver-cloud/mass/internal/oci"
 	"github.com/massdriver-cloud/mass/internal/prettylogs"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/ocirepos"
 
 	"oras.land/oras-go/v2/content/memory"
 )
@@ -66,24 +66,30 @@ func RunPublish(ctx context.Context, b *bundle.Bundle, mdClient *massdriver.Clie
 	return nil
 }
 
-// getVersion fetches the repo's existing tags and delegates to
-// resolveVersion for the actual rule.
 func getVersion(ctx context.Context, mdClient *massdriver.Client, b *bundle.Bundle, developmentRelease bool) (string, error) {
-	repo, err := mdClient.OciRepos.Get(ctx, b.Name)
+	getBundle := func(ctx context.Context, id string) error {
+		_, err := mdClient.Bundles.Get(ctx, id)
+		return err
+	}
+	if b.Version == "0.0.0" {
+		// The unversioned tag is republishable; only the repository must exist.
+		_, err := mdClient.OciRepos.Get(ctx, b.Name, ocirepos.GetInput{TagsPageSize: 1, ChannelsPageSize: 1})
+		if err != nil {
+			return "", repository.NotFoundHint(err, "bundle", b.Name)
+		}
+		return resolveVersion(b, false, developmentRelease)
+	}
+	exists, err := repository.VersionExists(ctx, mdClient.OciRepos, getBundle, "bundle", b.Name, b.Version)
 	if err != nil {
-		return "", repository.NotFoundHint(err, "bundle", b.Name)
+		return "", err
 	}
-	tagNames := make([]string, len(repo.Tags))
-	for i, t := range repo.Tags {
-		tagNames[i] = t.Tag
-	}
-	return resolveVersion(b, tagNames, developmentRelease)
+	return resolveVersion(b, exists, developmentRelease)
 }
 
 // resolveVersion returns the tag to publish under, refusing to overwrite an
 // existing non-development tag.
-func resolveVersion(b *bundle.Bundle, existingTags []string, developmentRelease bool) (string, error) {
-	if b.Version != "0.0.0" && slices.Contains(existingTags, b.Version) {
+func resolveVersion(b *bundle.Bundle, exists, developmentRelease bool) (string, error) {
+	if b.Version != "0.0.0" && exists {
 		if !developmentRelease {
 			return "", fmt.Errorf("version %s already exists for bundle %s", b.Version, b.Name)
 		}

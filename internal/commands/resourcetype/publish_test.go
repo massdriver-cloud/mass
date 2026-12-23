@@ -170,22 +170,25 @@ func TestRunPublishLegacySchema(t *testing.T) {
 }
 
 // Get returns tags through a paginated `items` envelope.
-func repoWithTags(t *testing.T, tags ...string) *massdriver.Client {
+// repoWithVersion answers the repository check, then the exact-version
+// lookup: published decides whether aws-s3-bucket@<version> exists.
+func repoWithVersion(t *testing.T, published bool) *massdriver.Client {
 	t.Helper()
 
-	items := make([]map[string]any, 0, len(tags))
-	for _, tag := range tags {
-		items = append(items, map[string]any{"tag": tag})
+	var resourceType any
+	if published {
+		resourceType = map[string]any{"id": "aws-s3-bucket@2.0.0", "name": "aws-s3-bucket", "version": "2.0.0"}
 	}
-
-	return newMockClient(t, gqltest.RespondWithData(map[string]any{
-		"ociRepo": map[string]any{
-			"id":           "aws-s3-bucket",
-			"name":         "aws-s3-bucket",
-			"artifactType": "application/vnd.massdriver.resource-type.v1+json",
-			"tags":         map[string]any{"items": items},
-		},
-	}))
+	return newMockClient(t,
+		gqltest.RespondWithData(map[string]any{
+			"ociRepo": map[string]any{
+				"id":           "aws-s3-bucket",
+				"name":         "aws-s3-bucket",
+				"artifactType": "application/vnd.massdriver.resource-type.v1+json",
+			},
+		}),
+		gqltest.RespondWithData(map[string]any{"resourceType": resourceType}),
+	)
 }
 
 func newMockClient(t *testing.T, responses ...gqltest.Response) *massdriver.Client {
@@ -210,21 +213,23 @@ func TestCheckDuplicateVersion(t *testing.T) {
 	}{
 		{
 			name:     "version not yet published",
-			client:   func(t *testing.T) *massdriver.Client { return repoWithTags(t, "1.0.0", "1.1.0") },
+			client:   func(t *testing.T) *massdriver.Client { return repoWithVersion(t, false) },
 			version:  "2.0.0",
 			wantPass: true,
 		},
 		{
 			name:    "version already published",
-			client:  func(t *testing.T) *massdriver.Client { return repoWithTags(t, "1.0.0", "2.0.0") },
+			client:  func(t *testing.T) *massdriver.Client { return repoWithVersion(t, true) },
 			version: "2.0.0",
 			wantErr: "version 2.0.0 already exists for resource type aws-s3-bucket",
 		},
 		{
-			name:     "repository has no published versions",
-			client:   func(t *testing.T) *massdriver.Client { return repoWithTags(t) },
-			version:  "1.0.0",
-			wantPass: true,
+			name: "repository does not exist",
+			client: func(t *testing.T) *massdriver.Client {
+				return newMockClient(t, gqltest.RespondWithData(map[string]any{"ociRepo": nil}))
+			},
+			version: "1.0.0",
+			wantErr: "mass resource-type create aws-s3-bucket",
 		},
 		{
 			name:    "unrelated api failure passes through",
@@ -272,7 +277,7 @@ func TestResolveVersionDevelopmentNeedsVersion(t *testing.T) {
 }
 
 func TestResolveVersionDevelopmentAppendsTimestamp(t *testing.T) {
-	client := repoWithTags(t, "1.0.0")
+	client := repoWithVersion(t, false)
 	version, err := resolveVersion(t.Context(), client, "aws-s3-bucket", "1.1.0", true)
 	if err != nil {
 		t.Fatal(err)
@@ -288,21 +293,20 @@ func TestNextVersion(t *testing.T) {
 	tests := []struct {
 		name        string
 		version     string
-		tags        []string
+		exists      bool
 		development bool
 		want        string
 		wantErr     string
 	}{
-		{name: "stable", version: "1.1.0", tags: []string{"1.0.0"}, want: "1.1.0"},
-		{name: "development uses UTC timestamp", version: "1.1.0", tags: []string{"1.0.0"}, development: true, want: "1.1.0-dev.20261110T203000Z"},
-		{name: "development alongside earlier dev releases", version: "1.1.0", tags: []string{"1.1.0-dev.20261101T000000Z"}, development: true, want: "1.1.0-dev.20261110T203000Z"},
-		{name: "stable already exists", version: "1.0.0", tags: []string{"1.0.0"}, wantErr: "version 1.0.0 already exists for resource type aws-s3-bucket"},
-		{name: "development of existing version", version: "1.0.0", tags: []string{"1.0.0"}, development: true, wantErr: "cannot publish a development release for an existing version"},
+		{name: "stable", version: "1.1.0", want: "1.1.0"},
+		{name: "development uses UTC timestamp", version: "1.1.0", development: true, want: "1.1.0-dev.20261110T203000Z"},
+		{name: "stable already exists", version: "1.0.0", exists: true, wantErr: "version 1.0.0 already exists for resource type aws-s3-bucket"},
+		{name: "development of existing version", version: "1.0.0", exists: true, development: true, wantErr: "cannot publish a development release for an existing version"},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := nextVersion("aws-s3-bucket", tc.version, tc.tags, tc.development, now)
+			got, err := nextVersion("aws-s3-bucket", tc.version, tc.exists, tc.development, now)
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("expected error containing %q, got: %v", tc.wantErr, err)

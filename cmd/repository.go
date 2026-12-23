@@ -60,7 +60,8 @@ func NewCmdRepository() *cobra.Command {
 		RunE:  runRepositoryGet,
 	}
 	repositoryGetCmd.Flags().StringP("output", "o", "text", "Output format (text or json)")
-	repositoryGetCmd.Flags().IntP("tags", "n", 10, "Number of recent tags to display (newest first)")
+	repositoryGetCmd.Flags().IntP("tags", "n", 10, "Number of newest tags to show (1-100)")
+	repositoryGetCmd.Flags().Bool("all", false, "Show every tag and release channel")
 
 	repositoryCreateCmd := &cobra.Command{
 		Use:   "create <name>",
@@ -224,6 +225,10 @@ func runRepositoryGet(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	all, err := cmd.Flags().GetBool("all")
+	if err != nil {
+		return err
+	}
 
 	cmd.SilenceUsage = true
 
@@ -232,7 +237,7 @@ func runRepositoryGet(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("error initializing massdriver client: %w", err)
 	}
 
-	repo, err := mdClient.OciRepos.Get(ctx, name)
+	repo, err := cmdrepository.RunGet(ctx, mdClient.OciRepos, name, tagCount, all)
 	if err != nil {
 		return err
 	}
@@ -245,7 +250,7 @@ func runRepositoryGet(cmd *cobra.Command, args []string) error {
 		}
 		fmt.Println(string(jsonBytes))
 	case "text":
-		return renderRepository(repo, tagCount)
+		return renderRepository(repo)
 	default:
 		return fmt.Errorf("unsupported output format: %s", outputFormat)
 	}
@@ -253,7 +258,7 @@ func runRepositoryGet(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-func renderRepository(repo *ocirepos.OciRepo, tagCount int) error {
+func renderRepository(repo *ocirepos.OciRepo) error {
 	tmplBytes, err := repositoryTemplates.ReadFile("templates/repository.get.md.tmpl")
 	if err != nil {
 		return fmt.Errorf("failed to read template: %w", err)
@@ -264,24 +269,17 @@ func renderRepository(repo *ocirepos.OciRepo, tagCount int) error {
 		return fmt.Errorf("failed to parse template: %w", err)
 	}
 
-	tags := repo.Tags
-	if tagCount > 0 && len(tags) > tagCount {
-		tags = tags[:tagCount]
-	}
-
 	data := struct {
 		*ocirepos.OciRepo
 		TypeLabel  string
 		ShownTags  []types.OciRepoTag
-		TotalTags  int
-		Truncated  bool
+		MoreTags   bool
 		FormatTime func(time.Time) string
 	}{
 		OciRepo:    repo,
 		TypeLabel:  cmdrepository.ArtifactTypeLabel(repo.ArtifactType),
-		ShownTags:  tags,
-		TotalTags:  len(repo.Tags),
-		Truncated:  tagCount > 0 && len(repo.Tags) > tagCount,
+		ShownTags:  repo.Tags.Items,
+		MoreTags:   repo.Tags.Next != "",
 		FormatTime: func(t time.Time) string { return t.Format("2006-01-02 15:04:05") },
 	}
 
@@ -363,7 +361,7 @@ func runRepositoryUpdate(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("error initializing massdriver client: %w", err)
 	}
 
-	current, err := mdClient.OciRepos.Get(ctx, name)
+	current, err := mdClient.OciRepos.Get(ctx, name, ocirepos.GetInput{TagsPageSize: 1, ChannelsPageSize: 1})
 	if err != nil {
 		return err
 	}

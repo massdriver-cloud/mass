@@ -2,10 +2,15 @@ package resourcetype
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/massdriver-cloud/mass/internal/commands/repository"
 	"github.com/massdriver-cloud/mass/internal/oci"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/gql"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/ocirepos"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/resourcetypes"
 	"oras.land/oras-go/v2/content/file"
 )
 
@@ -16,7 +21,7 @@ func RunPull(ctx context.Context, mdClient *massdriver.Client, name, version, di
 		return "", "", repoErr
 	}
 
-	tag, tagErr := resolveTag(ctx, mdClient, name, version)
+	tag, tagErr := resolveTag(ctx, mdClient.ResourceTypes, mdClient.OciRepos, name, version)
 	if tagErr != nil {
 		return "", "", tagErr
 	}
@@ -40,34 +45,30 @@ func RunPull(ctx context.Context, mdClient *massdriver.Client, name, version, di
 	return tag, descriptor.Digest.String(), nil
 }
 
-func resolveTag(ctx context.Context, mdClient *massdriver.Client, name, version string) (string, error) {
-	repo, getErr := mdClient.OciRepos.Get(ctx, name)
-	if getErr != nil {
-		return "", fmt.Errorf("failed to get OCI repo: %w", getErr)
-	}
+type resourceTypeGetter interface {
+	Get(ctx context.Context, id string) (*resourcetypes.ResourceType, error)
+}
 
-	if version == "" || version == "latest" {
-		// Get returns tags sorted by version, descending.
-		if repo.LatestTag != "" {
-			return repo.LatestTag, nil
-		}
-		if len(repo.Tags) > 0 {
-			return repo.Tags[0].Tag, nil
-		}
-		return "", fmt.Errorf("no published versions found for resource type '%s'", name)
+func resolveTag(ctx context.Context, getter resourceTypeGetter, repos repository.RepoGetter, name, version string) (string, error) {
+	// The server resolves an exact version or any release channel in one
+	// request. The bare name resolves to the newest stable release, or the
+	// newest dev build when nothing stable is published.
+	id := name
+	if version != "" && version != "latest" {
+		id = name + "@" + version
 	}
-
-	for _, t := range repo.Tags {
-		if t.Tag == version {
-			return version, nil
+	rt, err := getter.Get(ctx, id)
+	if errors.Is(err, gql.ErrNotFound) {
+		if _, repoErr := repos.Get(ctx, name, ocirepos.GetInput{TagsPageSize: 1, ChannelsPageSize: 1}); repoErr != nil {
+			return "", repository.NotFoundHint(repoErr, "resource-type", name)
 		}
-	}
-
-	for _, channel := range repo.ReleaseChannels {
-		if version == channel.Name {
-			return channel.Tag, nil
+		if id == name {
+			return "", fmt.Errorf("no published versions found for resource type '%s'", name)
 		}
+		return "", fmt.Errorf("version or release channel '%s' not found for resource type '%s'", version, name)
 	}
-
-	return "", fmt.Errorf("version or release channel '%s' not found for resource type '%s'", version, name)
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve resource type %s: %w", id, err)
+	}
+	return rt.Version, nil
 }

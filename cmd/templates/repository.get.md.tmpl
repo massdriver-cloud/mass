@@ -30,9 +30,9 @@ No attributes
 {{- range .ShownTags}}
 | `{{.Tag}}` | {{call $.FormatTime .CreatedAt}} |
 {{- end}}
-{{- if .Truncated}}
+{{- if .MoreTags}}
 
-_Showing {{len .ShownTags}} of {{.TotalTags}} tags. Use `--tags <n>` to show more._
+_Showing the newest {{len .ShownTags}} tags; more exist. Use `--tags <n>` (up to 100) or `--all` to show more._
 {{- end}}
 {{- else}}
 No tags published

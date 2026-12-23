@@ -277,22 +277,21 @@ func resolveVersion(ctx context.Context, mdClient *massdriver.Client, name, vers
 		}
 		return version, nil
 	}
-	repo, err := mdClient.OciRepos.Get(ctx, name)
+	getResourceType := func(ctx context.Context, id string) error {
+		_, err := mdClient.ResourceTypes.Get(ctx, id)
+		return err
+	}
+	exists, err := repository.VersionExists(ctx, mdClient.OciRepos, getResourceType, "resource-type", name, version)
 	if err != nil {
-		return "", repository.NotFoundHint(err, "resource-type", name)
+		return "", err
 	}
-	tags := make([]string, len(repo.Tags))
-	for i, t := range repo.Tags {
-		tags[i] = t.Tag
-	}
-	return nextVersion(name, version, tags, developmentRelease, time.Now())
+	return nextVersion(name, version, exists, developmentRelease, time.Now())
 }
 
-// nextVersion applies the publish rule to a repo's existing tags. A
-// development release of a version that already shipped would sort before it
-// and never resolve, so it is refused.
-func nextVersion(name, version string, existingTags []string, developmentRelease bool, now time.Time) (string, error) {
-	if slices.Contains(existingTags, version) {
+// A development release of a version that already shipped would sort before
+// it and never resolve, so it is refused.
+func nextVersion(name, version string, exists, developmentRelease bool, now time.Time) (string, error) {
+	if exists {
 		if developmentRelease {
 			return "", fmt.Errorf("version %s already exists for resource type %s - cannot publish a development release for an existing version", version, name)
 		}

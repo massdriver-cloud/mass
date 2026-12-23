@@ -2,11 +2,16 @@ package bundle
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/massdriver-cloud/mass/internal/commands/repository"
 	"github.com/massdriver-cloud/mass/internal/oci"
 	"github.com/massdriver-cloud/mass/internal/prettylogs"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/gql"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/bundles"
+	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/ocirepos"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"oras.land/oras-go/v2/content/file"
 )
@@ -21,7 +26,7 @@ func RunPull(ctx context.Context, mdClient *massdriver.Client, bundleName string
 		prettylogs.Underline(directory),
 	)
 
-	tag, tagErr := resolveTag(ctx, mdClient, bundleName, version)
+	tag, tagErr := resolveTag(ctx, mdClient.Bundles, mdClient.OciRepos, bundleName, version)
 	if tagErr != nil {
 		return tagErr
 	}
@@ -64,23 +69,22 @@ func pullToDirectory(ctx context.Context, mdClient *massdriver.Client, bundleNam
 	return descriptor, nil
 }
 
-func resolveTag(ctx context.Context, mdClient *massdriver.Client, bundleName string, version string) (string, error) {
-	repo, getErr := mdClient.OciRepos.Get(ctx, bundleName)
-	if getErr != nil {
-		return "", fmt.Errorf("failed to get OCI repo: %w", getErr)
-	}
+type bundleGetter interface {
+	Get(ctx context.Context, id string) (*bundles.Bundle, error)
+}
 
-	for _, t := range repo.Tags {
-		if t.Tag == version {
-			return version, nil
+func resolveTag(ctx context.Context, getter bundleGetter, repos repository.RepoGetter, bundleName string, version string) (string, error) {
+	// The server resolves an exact version or any release channel in one
+	// request, however many tags the repository has.
+	b, err := getter.Get(ctx, bundleName+"@"+version)
+	if errors.Is(err, gql.ErrNotFound) {
+		if _, repoErr := repos.Get(ctx, bundleName, ocirepos.GetInput{TagsPageSize: 1, ChannelsPageSize: 1}); repoErr != nil {
+			return "", repository.NotFoundHint(repoErr, "bundle", bundleName)
 		}
+		return "", fmt.Errorf("version or release channel '%s' not found in OCI repo '%s'", version, bundleName)
 	}
-
-	for _, channel := range repo.ReleaseChannels {
-		if version == channel.Name {
-			return channel.Tag, nil
-		}
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve bundle %s@%s: %w", bundleName, version, err)
 	}
-
-	return "", fmt.Errorf("version or release channel '%s' not found in OCI repo '%s'", version, bundleName)
+	return b.Version, nil
 }

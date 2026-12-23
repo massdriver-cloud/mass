@@ -316,13 +316,13 @@ func runTypeDelete(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("error initializing massdriver client: %w", err)
 	}
 
-	repo, getErr := mdClient.OciRepos.Get(ctx, name)
+	repo, getErr := mdClient.OciRepos.Get(ctx, name, ocirepos.GetInput{TagsPageSize: 1})
 	if getErr != nil {
 		return fmt.Errorf("error getting resource type: %w", getErr)
 	}
 
 	// RunDelete re-checks, guarding against a publish during the prompt.
-	if len(repo.Tags) > 0 {
+	if len(repo.Tags.Items) > 0 {
 		return fmt.Errorf("resource type %s has published versions and is immutable; its repository cannot be deleted", repo.Name)
 	}
 
