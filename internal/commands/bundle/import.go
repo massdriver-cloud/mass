@@ -77,9 +77,7 @@ func appendParams(mdYAMLPath string, missing map[string]any) error {
 		return err
 	}
 	paramsKey, params := mappingPair(md.root, "params")
-	if params != nil {
-		emptyAs(params, yaml3.MappingNode)
-	}
+	emptyAs(params, yaml3.MappingNode)
 	switch {
 	case paramsKey == nil:
 		err = md.add("params", &encoded)
@@ -185,7 +183,7 @@ func verifyImport(params map[string]any) map[string]any {
 func emptyAs(n *yaml3.Node, kind yaml3.Kind) {
 	// A key with no value, such as `params:`, parses as a null scalar, and
 	// the encoder drops anything appended to a scalar.
-	if n.Kind == yaml3.ScalarNode && n.Tag == "!!null" {
+	if n != nil && n.Kind == yaml3.ScalarNode && n.Tag == "!!null" {
 		n.Kind, n.Tag, n.Value = kind, "", ""
 	}
 }

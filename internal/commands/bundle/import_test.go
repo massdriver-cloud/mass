@@ -66,7 +66,7 @@ ui: {}
 		},
 		{
 			name:   "null params",
-			mdyaml: importHeader + "params: null\n",
+			mdyaml: importHeader + "params: ~\n",
 			files:  map[string]string{"src/main.tf": `variable "new" {type = string}`},
 			want: importHeader + `params:
   properties:
