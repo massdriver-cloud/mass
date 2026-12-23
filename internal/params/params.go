@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/massdriver-cloud/airlock/pkg/bicep"
 	"github.com/massdriver-cloud/airlock/pkg/helm"
@@ -12,25 +13,34 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
+// ErrNoImporter means there is no params importer for a step's provisioner,
+// such as a custom provisioner.
+var ErrNoImporter = errors.New("no params importer for this provisioner")
+
 // GetFromPath imports a params schema from the IaC at paramsPath, read with
-// the given step provisioner: opentofu, terraform, helm or bicep.
+// the importer for the given step provisioner. Provisioners are matched the
+// way provisioners.NewProvisioner matches them, so a custom provisioner whose
+// name contains opentofu, terraform, helm or bicep uses that importer; any
+// other returns [ErrNoImporter].
 func GetFromPath(provisioner, paramsPath string) (string, error) {
 	if paramsPath == "" {
 		return "", nil
 	}
 
-	fmt.Printf("Importing params from %s...\n", paramsPath)
-	var importResult result.SchemaResult
-	switch provisioner {
-	case "opentofu", "terraform":
-		importResult = opentofu.TofuToSchema(paramsPath)
-	case "helm":
-		importResult = helm.HelmToSchema(filepath.Join(paramsPath, "values.yaml"))
-	case "bicep":
-		importResult = bicep.BicepToSchema(paramsPath)
+	var importSchema func() result.SchemaResult
+	switch {
+	case strings.Contains(provisioner, "opentofu") || strings.Contains(provisioner, "terraform"):
+		importSchema = func() result.SchemaResult { return opentofu.TofuToSchema(paramsPath) }
+	case strings.Contains(provisioner, "helm"):
+		importSchema = func() result.SchemaResult { return helm.HelmToSchema(filepath.Join(paramsPath, "values.yaml")) }
+	case strings.Contains(provisioner, "bicep"):
+		importSchema = func() result.SchemaResult { return bicep.BicepToSchema(paramsPath) }
 	default:
-		return "", fmt.Errorf("cannot import params for provisioner %q; only opentofu, terraform, helm and bicep are supported", provisioner)
+		return "", ErrNoImporter
 	}
+
+	fmt.Printf("Importing params from %s...\n", paramsPath)
+	importResult := importSchema()
 
 	fmt.Print(importResult.PrettyDiags())
 

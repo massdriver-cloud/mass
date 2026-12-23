@@ -24,39 +24,49 @@ func RunNew(data *templates.TemplateData) error {
 	}
 
 	if data.ExistingParamsPath != "" {
-		provisioner, err := templates.Provisioner(data.TemplateName)
-		if err != nil {
-			return fmt.Errorf("failed to read template %s: %w", data.TemplateName, err)
-		}
-		data.ParamsSchema, err = params.GetFromPath(provisioner, data.ExistingParamsPath)
-		if err != nil {
+		if err := importParams(data); err != nil {
 			return err
 		}
 	}
-
 	if err := templates.Render(data); err != nil {
 		return fmt.Errorf("failed to render template: %w", err)
 	}
+	if data.ExistingParamsPath == "" {
+		return nil
+	}
+	return initializeSteps(data)
+}
 
-	// if we imported params from existing IaC, pass that to the provisioner in case more initialization should be done
-	if data.ExistingParamsPath != "" {
-		b, err := bundle.Unmarshal(data.OutputDir)
-		if err != nil {
-			return fmt.Errorf("failed to unmarshal bundle: %w", err)
-		}
+func importParams(data *templates.TemplateData) error {
+	provisioner, err := templates.Provisioner(data.TemplateName)
+	if err != nil {
+		return fmt.Errorf("failed to read template %s: %w", data.TemplateName, err)
+	}
+	data.ParamsSchema, err = params.GetFromPath(provisioner, data.ExistingParamsPath)
+	if errors.Is(err, params.ErrNoImporter) {
+		fmt.Fprintf(os.Stderr, "Warning: mass can't read params from code for provisioner %q, so the import was skipped and the template's params are kept. Edit params in massdriver.yaml to match your code.\n", provisioner)
+		return nil
+	}
+	return err
+}
 
-		for _, step := range b.Steps {
-			prov := provisioners.NewProvisioner(step.Provisioner)
-			if err := prov.InitializeStep(filepath.Join(data.OutputDir, step.Path), data.ExistingParamsPath); err != nil {
-				return fmt.Errorf("failed to initialize step %q: %w", step.Path, err)
-			}
-		}
-
-		if err := replaceParams(filepath.Join(data.OutputDir, "massdriver.yaml"), data.ParamsSchema); err != nil {
-			return fmt.Errorf("failed to write imported params: %w", err)
+func initializeSteps(data *templates.TemplateData) error {
+	b, err := bundle.Unmarshal(data.OutputDir)
+	if err != nil {
+		return fmt.Errorf("failed to unmarshal bundle: %w", err)
+	}
+	for _, step := range b.Steps {
+		prov := provisioners.NewProvisioner(step.Provisioner)
+		if err := prov.InitializeStep(filepath.Join(data.OutputDir, step.Path), data.ExistingParamsPath); err != nil {
+			return fmt.Errorf("failed to initialize step %q: %w", step.Path, err)
 		}
 	}
-
+	if data.ParamsSchema == "" {
+		return nil
+	}
+	if err := replaceParams(filepath.Join(data.OutputDir, "massdriver.yaml"), data.ParamsSchema); err != nil {
+		return fmt.Errorf("failed to write imported params: %w", err)
+	}
 	return nil
 }
 

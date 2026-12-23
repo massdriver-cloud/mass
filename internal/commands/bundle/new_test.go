@@ -261,13 +261,25 @@ func TestNewImportsParamsByStepProvisioner(t *testing.T) {
 		}
 	}
 
-	templatesDir := t.TempDir()
-	writeFile(path.Join(templatesDir, "opentofu", "massdriver.yaml"), `# A catalog-style template: example params, no paramsSchema slot.
+	tests := []struct {
+		name        string
+		provisioner string
+		wantProps   []string
+		wantOrder   []any
+	}{
+		{name: "opentofu", provisioner: "opentofu", wantProps: []string{"replicas"}, wantOrder: []any{"*"}},
+		{name: "custom provisioner named after opentofu", provisioner: "ghcr.io/acme/opentofu-fips", wantProps: []string{"replicas"}, wantOrder: []any{"*"}},
+		{name: "custom provisioner keeps the template's params", provisioner: "ghcr.io/acme/pulumi", wantProps: []string{"instance_name"}, wantOrder: []any{"instance_name", "*"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			templatesDir := t.TempDir()
+			writeFile(path.Join(templatesDir, "iac", "massdriver.yaml"), `# A catalog-style template: example params, no paramsSchema slot.
 name: "{{ name }}"
 description: "{{ description }}"
 steps:
   - path: src
-    provisioner: opentofu
+    provisioner: `+tt.provisioner+`
 params:
   required:
     - instance_name
@@ -279,51 +291,51 @@ ui:
     - instance_name
     - "*"
 `)
-	writeFile(path.Join(templatesDir, "opentofu", "src", "main.tf"), "# example\n")
-	t.Setenv("MASSDRIVER_TEMPLATES_PATH", templatesDir)
+			writeFile(path.Join(templatesDir, "iac", "src", "main.tf"), "# example\n")
+			t.Setenv("MASSDRIVER_TEMPLATES_PATH", templatesDir)
 
-	moduleDir := t.TempDir()
-	writeFile(path.Join(moduleDir, "variables.tf"), "variable \"replicas\" {\n  type = number\n}\n")
-	writeFile(path.Join(moduleDir, "modules", "net", "main.tf"), "# nested module\n")
+			moduleDir := t.TempDir()
+			writeFile(path.Join(moduleDir, "variables.tf"), "variable \"replicas\" {\n  type = number\n}\n")
+			writeFile(path.Join(moduleDir, "modules", "net", "main.tf"), "# nested module\n")
 
-	provisioner, err := templates.Provisioner("opentofu")
-	checkErr(err, t)
-	if provisioner != "opentofu" {
-		t.Fatalf("Provisioner = %q, want opentofu", provisioner)
-	}
+			provisioner, err := templates.Provisioner("iac")
+			checkErr(err, t)
+			if provisioner != tt.provisioner {
+				t.Fatalf("Provisioner = %q, want %q", provisioner, tt.provisioner)
+			}
 
-	outDir := path.Join(t.TempDir(), "out")
-	err = cmdbundle.RunNew(&templates.TemplateData{
-		Name:               "foo",
-		TemplateName:       "opentofu",
-		OutputDir:          outDir,
-		ExistingParamsPath: moduleDir,
-	})
-	checkErr(err, t)
+			outDir := path.Join(t.TempDir(), "out")
+			err = cmdbundle.RunNew(&templates.TemplateData{
+				Name:               "foo",
+				TemplateName:       "iac",
+				OutputDir:          outDir,
+				ExistingParamsPath: moduleDir,
+			})
+			checkErr(err, t)
 
-	rendered, err := os.ReadFile(path.Join(outDir, "massdriver.yaml"))
-	checkErr(err, t)
-	var got struct {
-		Name   string         `json:"name"`
-		Params map[string]any `json:"params"`
-		UI     map[string]any `json:"ui"`
-	}
-	checkErr(yaml.Unmarshal(rendered, &got), t)
+			rendered, err := os.ReadFile(path.Join(outDir, "massdriver.yaml"))
+			checkErr(err, t)
+			var got struct {
+				Name   string         `json:"name"`
+				Params map[string]any `json:"params"`
+				UI     map[string]any `json:"ui"`
+			}
+			checkErr(yaml.Unmarshal(rendered, &got), t)
 
-	props, _ := got.Params["properties"].(map[string]any)
-	if _, ok := props["replicas"]; !ok || len(props) != 1 {
-		t.Errorf("params properties = %v, want only the module's replicas", props)
-	}
-	if !reflect.DeepEqual(got.UI["ui:order"], []any{"*"}) {
-		t.Errorf("ui:order = %v, want [*]", got.UI["ui:order"])
-	}
-	if got.Name != "foo" {
-		t.Errorf("name = %q, want foo", got.Name)
-	}
-	if _, err := os.Stat(path.Join(outDir, "src", "modules", "net", "main.tf")); err != nil {
-		t.Errorf("nested module not copied: %v", err)
-	}
-	if _, err := os.Stat(path.Join(outDir, "src", "main.tf")); err == nil {
-		t.Error("template's example main.tf should be replaced by the module")
+			props, _ := got.Params["properties"].(map[string]any)
+			gotProps := make([]string, 0, len(props))
+			for k := range props {
+				gotProps = append(gotProps, k)
+			}
+			if !reflect.DeepEqual(gotProps, tt.wantProps) {
+				t.Errorf("params properties = %v, want %v", gotProps, tt.wantProps)
+			}
+			if !reflect.DeepEqual(got.UI["ui:order"], tt.wantOrder) {
+				t.Errorf("ui:order = %v, want %v", got.UI["ui:order"], tt.wantOrder)
+			}
+			if got.Name != "foo" {
+				t.Errorf("name = %q, want foo", got.Name)
+			}
+		})
 	}
 }

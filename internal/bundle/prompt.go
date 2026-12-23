@@ -237,8 +237,8 @@ func getOutputDir(t *templates.TemplateData) error {
 func getExistingParamsPath(provisioner string) (string, error) {
 	prompt := promptui.Prompt{}
 
-	switch provisioner {
-	case "opentofu", "terraform":
+	switch {
+	case strings.Contains(provisioner, "opentofu") || strings.Contains(provisioner, "terraform"):
 		prompt.Label = "Path to an existing Terraform/OpenTofu module to generate a bundle from, leave blank to skip"
 		prompt.Validate = func(input string) error {
 			if input == "" {
@@ -260,7 +260,7 @@ func getExistingParamsPath(provisioner string) (string, error) {
 			}
 			return nil
 		}
-	case "helm":
+	case strings.Contains(provisioner, "helm"):
 		prompt.Label = "Path to an existing Helm chart to generate a bundle from, leave blank to skip"
 		prompt.Validate = func(input string) error {
 			if input == "" {
@@ -281,7 +281,7 @@ func getExistingParamsPath(provisioner string) (string, error) {
 			}
 			return nil
 		}
-	case "bicep":
+	case strings.Contains(provisioner, "bicep"):
 		prompt.Label = "Path to an existing Bicep template file to generate a bundle from, leave blank to skip"
 		prompt.Validate = func(input string) error {
 			if input == "" {
