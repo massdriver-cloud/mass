@@ -1,9 +1,12 @@
 package bundle
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	ignore "github.com/sabhiram/go-gitignore"
 )
@@ -11,60 +14,52 @@ import (
 // ArtifactType is the OCI artifact-type media type for bundles.
 const ArtifactType = "application/vnd.massdriver.bundle.v1+json"
 
-// PackageKeep honors an optional .mdignore, falling back to an allowlist.
+// The only top-level files published when the bundle has no .mdignore.
+var topLevelAllowlist = []string{
+	"/*",
+	"!/massdriver.yaml",
+	"!/icon.svg",
+	"!/operator.md",
+	"!/operator.mdx",
+	"!/readme.md",
+	"!/README.md",
+	"!/CHANGELOG.md",
+	"!/*/",
+}
+
+// Hidden files, state and tfvars often hold credentials, and a published
+// version can be pulled by anyone with access to the repository.
+var privateFiles = []string{
+	"**/.*",
+	"**/*.tfstate*",
+	"**/*.tfvars*",
+	"!**/*.terraform.lock.hcl",
+	"!**/.checkov.yml",
+	"!**/.checkov.yaml",
+}
+
+// PackageKeep reports which files to publish. An optional .mdignore replaces
+// the top-level allowlist. Private files stay out unless a "!" pattern in
+// .mdignore names them.
 func PackageKeep(bundleDir string) (func(relPath string) bool, error) {
-	ignoreMatcher, ignoreErr := getIgnores(filepath.Join(bundleDir, ".mdignore"))
-	if ignoreErr != nil {
-		return nil, ignoreErr
+	patterns, err := ignorePatterns(filepath.Join(bundleDir, ".mdignore"))
+	if err != nil {
+		return nil, err
 	}
+	matcher := ignore.CompileIgnoreLines(patterns...)
 	return func(relPath string) bool {
-		return ignoreMatcher == nil || !ignoreMatcher.MatchesPath(relPath)
+		return !matcher.MatchesPath(relPath)
 	}, nil
 }
 
-// Loads patterns from .mdignore file and returns a matcher
-func getIgnores(ignorePath string) (*ignore.GitIgnore, error) {
-	defaultIgnores := []string{
-		// Ignore all files in top level directory except for the following
-		"/*",
-		"!/massdriver.yaml",
-		"!/icon.svg",
-		"!/operator.md",
-		"!/operator.mdx",
-		"!/readme.md",
-		"!/README.md",
-		"!/CHANGELOG.md",
-
-		// Do NOT ignore directories (preserve all dirs)
-		"!/*/",
-
-		// Ignore all hidden files/directories (e.g., .git, .github, .vscode)
-		"/.*",
-		"/*/.*",
-
-		// Ignore certain terraform/opentofu files
-		"**/.terraform",
-		"**/*.tfstate*",
-		"**/*.tfvars*",
-		// Allow terraform lock files
-		"!**/*.terraform.lock.hcl",
-
-		// Allow checkov config file
-		"!**/.checkov.yml",
-		"!**/.checkov.yaml",
+func ignorePatterns(ignorePath string) ([]string, error) {
+	content, err := os.ReadFile(ignorePath)
+	if errors.Is(err, os.ErrNotExist) {
+		return slices.Concat(topLevelAllowlist, privateFiles), nil
 	}
-
-	_, err := os.Stat(ignorePath)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return ignore.CompileIgnoreLines(defaultIgnores...), nil
-		}
-		return nil, fmt.Errorf("error checking ignore file: %w", err)
+		return nil, fmt.Errorf("reading ignore file: %w", err)
 	}
-
-	gi, err := ignore.CompileIgnoreFile(ignorePath)
-	if err != nil {
-		return nil, fmt.Errorf("invalid ignore file: %w", err)
-	}
-	return gi, nil
+	// The last matching pattern wins, so the author's come after ours.
+	return slices.Concat(privateFiles, strings.Split(string(content), "\n")), nil
 }

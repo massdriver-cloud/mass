@@ -2,6 +2,8 @@ package bundle_test
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/massdriver-cloud/mass/internal/bundle"
@@ -90,6 +92,88 @@ func TestPackageBundle(t *testing.T) {
 					if !found {
 						t.Fatalf("expected layer %s not found in manifest", title)
 					}
+				}
+			}
+		})
+	}
+}
+
+func TestPackageKeep(t *testing.T) {
+	private := []string{
+		".env",
+		".git/config",
+		"src/.env",
+		"src/.env.production",
+		"src/modules/db/.env",
+		"src/modules/db/.git/config",
+		"src/modules/db/.aws/credentials",
+		"src/.terraform/providers/aws",
+		"src/modules/db/.terraform/modules/modules.json",
+		"src/terraform.tfstate",
+		"src/modules/db/terraform.tfstate.backup",
+		"src/prod.tfvars",
+		"src/prod.auto.tfvars.json",
+	}
+	source := []string{
+		"massdriver.yaml",
+		"README.md",
+		"src/main.tf",
+		"src/modules/db/main.tf",
+		"src/.terraform.lock.hcl",
+		"src/.checkov.yml",
+		"chart/templates/_helpers.tpl",
+	}
+
+	tests := []struct {
+		name     string
+		mdignore string
+		keep     []string
+		drop     []string
+	}{
+		{
+			name: "no mdignore",
+			keep: source,
+			drop: append([]string{"notes.txt"}, private...),
+		},
+		{
+			name:     "mdignore adds to the private files",
+			mdignore: "# docs\nexamples/\n*.txt\n",
+			keep:     append([]string{"LICENSE"}, source...),
+			drop:     append([]string{"examples/main.tf", "notes.txt", ".mdignore"}, private...),
+		},
+		{
+			name:     "windows line endings",
+			mdignore: "examples/\r\n*.txt\r\n",
+			keep:     source,
+			drop:     append([]string{"examples/main.tf", "notes.txt"}, private...),
+		},
+		{
+			name:     "mdignore includes a private file by name",
+			mdignore: "!src/files/.bashrc\n!src/defaults.tfvars\n",
+			keep:     append([]string{"src/files/.bashrc", "src/defaults.tfvars"}, source...),
+			drop:     private,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if tt.mdignore != "" {
+				if err := os.WriteFile(filepath.Join(dir, ".mdignore"), []byte(tt.mdignore), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			keep, err := bundle.PackageKeep(dir)
+			if err != nil {
+				t.Fatalf("PackageKeep: %v", err)
+			}
+			for _, file := range tt.keep {
+				if !keep(file) {
+					t.Errorf("%s was left out, want it published", file)
+				}
+			}
+			for _, file := range tt.drop {
+				if keep(file) {
+					t.Errorf("%s was published, want it left out", file)
 				}
 			}
 		})
