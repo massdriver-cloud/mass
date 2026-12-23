@@ -388,7 +388,7 @@ func TestRunDeployPollsWhenTheLogTailFails(t *testing.T) {
 	}
 }
 
-func TestRunDeployOnStarted(t *testing.T) {
+func TestRunDeployStarted(t *testing.T) {
 	instance.DeploymentStatusSleep = 0 //nolint:reassign // intentionally overriding sleep duration in tests
 
 	tests := []struct {
@@ -403,20 +403,20 @@ func TestRunDeployOnStarted(t *testing.T) {
 			name:   "before streaming logs",
 			opts:   instance.DeployOptions{Action: deployments.ActionPlan, LogWriter: io.Discard},
 			status: "COMPLETED",
-			want:   []string{"create", "started", "tail", "get"},
+			want:   []string{"create", "started dep-1", "tail", "get"},
 		},
 		{
 			name:   "before polling",
 			opts:   instance.DeployOptions{Action: deployments.ActionDecommission},
 			status: "COMPLETED",
-			want:   []string{"create", "started", "get"},
+			want:   []string{"create", "started dep-1", "get"},
 		},
 		{
 			name:    "when the run fails",
 			opts:    instance.DeployOptions{Action: deployments.ActionPlan},
 			status:  "FAILED",
 			wantErr: true,
-			want:    []string{"create", "started", "get"},
+			want:    []string{"create", "started dep-1", "get"},
 		},
 		{
 			name:      "not when create fails",
@@ -435,7 +435,7 @@ func TestRunDeployOnStarted(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			api := newDeployFake(map[string]any{"size": "small"}, tt.status)
 			api.createErr = tt.createErr
-			tt.opts.OnStarted = func() { api.calls = append(api.calls, "started") }
+			tt.opts.Started = func(d *types.Deployment) { api.calls = append(api.calls, "started "+d.ID) }
 
 			_, err := instance.RunDeploy(t.Context(), api, "ecomm-prod-cache", tt.opts)
 			if (err != nil) != tt.wantErr {

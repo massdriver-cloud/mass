@@ -383,7 +383,7 @@ func deployInstance(cmd *cobra.Command, name, version string) error {
 		return fmt.Errorf("error initializing massdriver client: %w", err)
 	}
 
-	opts.OnStarted = func() { reportDeployStarted(ctx, mdClient, action, name) }
+	opts.Started = func(deployment *types.Deployment) { reportDeployStarted(ctx, mdClient, action, name, deployment) }
 
 	deployment, err := instance.RunDeploy(ctx, instance.NewDeployAPI(mdClient), name, opts)
 	if err != nil {
@@ -396,12 +396,12 @@ func deployInstance(cmd *cobra.Command, name, version string) error {
 	return nil
 }
 
-func reportDeployStarted(ctx context.Context, mdClient *massdriver.Client, action deployments.Action, name string) {
+func reportDeployStarted(ctx context.Context, mdClient *massdriver.Client, action deployments.Action, name string, deployment *types.Deployment) {
 	switch action {
 	case deployments.ActionDecommission:
-		fmt.Printf("✅ Instance `%s` decommission started\n", name)
+		fmt.Printf("✅ Instance `%s` decommission started (deployment `%s`)\n", name, deployment.ID)
 	case deployments.ActionPlan:
-		fmt.Printf("✅ Plan started for instance `%s` (dry run — no changes are applied)\n", name)
+		fmt.Printf("✅ Plan started for instance `%s` (deployment `%s`, dry run — no changes are applied)\n", name, deployment.ID)
 	case deployments.ActionProvision:
 		return
 	}
