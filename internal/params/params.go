@@ -17,6 +17,17 @@ import (
 // such as a custom provisioner.
 var ErrNoImporter = errors.New("no params importer for this provisioner")
 
+// FirstImportable returns the first of the step provisioners that
+// [GetFromPath] can import params for, or "" when there is none.
+func FirstImportable(stepProvisioners []string) string {
+	for _, p := range stepProvisioners {
+		if _, noop := provisioners.NewProvisioner(p).(*provisioners.NoopProvisioner); !noop {
+			return p
+		}
+	}
+	return ""
+}
+
 // GetFromPath imports a params schema from the IaC at paramsPath, using the
 // importer for whichever provisioner [provisioners.NewProvisioner] picks for
 // the step's provisioner name. It returns [ErrNoImporter] when that is none,

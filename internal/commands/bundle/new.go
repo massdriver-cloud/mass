@@ -39,15 +39,16 @@ func RunNew(data *templates.TemplateData) error {
 }
 
 func importParams(data *templates.TemplateData) error {
-	provisioner, err := templates.Provisioner(data.TemplateName)
+	stepProvisioners, err := templates.StepProvisioners(data)
 	if err != nil {
 		return fmt.Errorf("failed to read template %s: %w", data.TemplateName, err)
 	}
-	data.ParamsSchema, err = params.GetFromPath(provisioner, data.ExistingParamsPath)
-	if errors.Is(err, params.ErrNoImporter) {
-		fmt.Println(prettylogs.Orange(fmt.Sprintf("Warning: mass can't read params from code for provisioner %q, so the import was skipped and the template's params are kept. Edit params in massdriver.yaml to match your code.", provisioner)))
+	provisioner := params.FirstImportable(stepProvisioners)
+	if provisioner == "" {
+		fmt.Println(prettylogs.Orange(fmt.Sprintf("Warning: mass can't read params from code for the template's provisioners (%s), so the import was skipped and the template's params are kept. Edit params in massdriver.yaml to match your code.", strings.Join(stepProvisioners, ", "))))
 		return nil
 	}
+	data.ParamsSchema, err = params.GetFromPath(provisioner, data.ExistingParamsPath)
 	return err
 }
 
@@ -150,8 +151,7 @@ ui:
 func replaceParams(mdYAMLPath, paramsYAML string) error {
 	// Templates may ship example params instead of a {{ paramsSchema }} slot,
 	// so the imported schema replaces whatever the template rendered, and
-	// ui:order falls back to "*" because the template's order names its own
-	// example fields.
+	// ui:order drops the example fields it names that the import doesn't have.
 	var imported struct {
 		Params yaml3.Node `yaml:"params"`
 	}
@@ -171,13 +171,37 @@ func replaceParams(mdYAMLPath, paramsYAML string) error {
 		return err
 	}
 	if _, ui := mappingPair(md.root, "ui"); ui != nil && ui.Kind == yaml3.MappingNode {
-		if key, order := mappingPair(ui, "ui:order"); key != nil {
-			star := &yaml3.Node{Kind: yaml3.SequenceNode, Content: []*yaml3.Node{{Kind: yaml3.ScalarNode, Value: "*", Style: yaml3.DoubleQuotedStyle}}}
-			if err := md.set(key, order, star); err != nil {
+		if key, order := mappingPair(ui, "ui:order"); key != nil && order.Kind == yaml3.SequenceNode {
+			_, props := mappingPair(&imported.Params, "properties")
+			kept := keepOrdered(order, props)
+			if err := md.set(key, order, kept); err != nil {
 				return err
 			}
 		}
 	}
 	// #nosec G703 -- mdYAMLPath is the massdriver.yaml this command just rendered into the user-chosen output directory
 	return md.write(0600)
+}
+
+func keepOrdered(order, props *yaml3.Node) *yaml3.Node {
+	kept := &yaml3.Node{Kind: yaml3.SequenceNode, Style: order.Style}
+	hasStar := false
+	for _, n := range order.Content {
+		if n.Value == "*" {
+			hasStar = true
+		}
+		if n.Value == "*" {
+			kept.Content = append(kept.Content, n)
+			continue
+		}
+		if props != nil {
+			if k, _ := mappingPair(props, n.Value); k != nil {
+				kept.Content = append(kept.Content, n)
+			}
+		}
+	}
+	if !hasStar {
+		kept.Content = append(kept.Content, &yaml3.Node{Kind: yaml3.ScalarNode, Value: "*", Style: yaml3.DoubleQuotedStyle})
+	}
+	return kept
 }

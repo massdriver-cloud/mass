@@ -79,21 +79,20 @@ func List() ([]string, error) {
 	return result, nil
 }
 
-// Provisioner returns the provisioner of the first step in the named
-// template's massdriver.yaml, such as "opentofu" or "helm", or "" when the
-// template has no steps.
-func Provisioner(templateName string) (string, error) {
+// StepProvisioners returns the provisioner of each step, in order, in the
+// template's massdriver.yaml rendered with data, such as "opentofu" or "helm".
+func StepProvisioners(data *TemplateData) ([]string, error) {
 	templatesPath, err := getPath()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	raw, err := os.ReadFile(filepath.Join(templatesPath, templateName, "massdriver.yaml"))
+	raw, err := os.ReadFile(filepath.Join(templatesPath, data.TemplateName, "massdriver.yaml"))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	rendered, err := (&fileManager{templateData: &TemplateData{}}).renderFile(raw)
+	rendered, err := (&fileManager{templateData: data}).renderFile(raw)
 	if err != nil {
-		return "", fmt.Errorf("render template %s: %w", templateName, err)
+		return nil, fmt.Errorf("render template %s: %w", data.TemplateName, err)
 	}
 	var spec struct {
 		Steps []struct {
@@ -101,12 +100,13 @@ func Provisioner(templateName string) (string, error) {
 		} `yaml:"steps"`
 	}
 	if err := yaml.Unmarshal(rendered, &spec); err != nil {
-		return "", fmt.Errorf("read steps of template %s: %w", templateName, err)
+		return nil, fmt.Errorf("read steps of template %s: %w", data.TemplateName, err)
 	}
-	if len(spec.Steps) == 0 {
-		return "", nil
+	provisioners := make([]string, 0, len(spec.Steps))
+	for _, step := range spec.Steps {
+		provisioners = append(provisioners, step.Provisioner)
 	}
-	return spec.Steps[0].Provisioner, nil
+	return provisioners, nil
 }
 
 // Render copies and renders the named template into the output directory specified in data.

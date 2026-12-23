@@ -5,6 +5,7 @@ import (
 	"os"
 	"path"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -262,15 +263,20 @@ func TestNewImportsParamsByStepProvisioner(t *testing.T) {
 		}
 	}
 
+	step := func(provisioner string) string { return "  - path: src\n    provisioner: " + provisioner + "\n" }
+	exampleOrder := "    - instance_name\n    - \"*\"\n"
 	tests := []struct {
-		name        string
-		provisioner string
-		wantProps   []string
-		wantOrder   []any
+		name      string
+		steps     string
+		order     string
+		wantProps []string
+		wantOrder []any
 	}{
-		{name: "opentofu", provisioner: "opentofu", wantProps: []string{"replicas"}, wantOrder: []any{"*"}},
-		{name: "custom provisioner named after opentofu", provisioner: "ghcr.io/acme/opentofu-fips", wantProps: []string{"replicas"}, wantOrder: []any{"*"}},
-		{name: "custom provisioner keeps the template's params", provisioner: "ghcr.io/acme/pulumi", wantProps: []string{"instance_name"}, wantOrder: []any{"instance_name", "*"}},
+		{name: "opentofu", steps: step("opentofu"), order: exampleOrder, wantProps: []string{"replicas"}, wantOrder: []any{"*"}},
+		{name: "custom provisioner named after opentofu", steps: step("ghcr.io/acme/opentofu-fips"), order: exampleOrder, wantProps: []string{"replicas"}, wantOrder: []any{"*"}},
+		{name: "custom provisioner keeps the template's params", steps: step("ghcr.io/acme/pulumi"), order: exampleOrder, wantProps: []string{"instance_name"}, wantOrder: []any{"instance_name", "*"}},
+		{name: "first importable step decides", steps: "  - path: custom\n    provisioner: ghcr.io/acme/pulumi\n" + step("opentofu"), order: exampleOrder, wantProps: []string{"replicas"}, wantOrder: []any{"*"}},
+		{name: "ui:order keeps imported fields and gains *", steps: step("opentofu"), order: "    - replicas\n    - instance_name\n", wantProps: []string{"replicas"}, wantOrder: []any{"replicas", "*"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -279,9 +285,7 @@ func TestNewImportsParamsByStepProvisioner(t *testing.T) {
 name: "{{ name }}"
 description: "{{ description }}"
 steps:
-  - path: src
-    provisioner: `+tt.provisioner+`
-
+`+tt.steps+`
 # Inputs
 params:
   required:
@@ -289,13 +293,13 @@ params:
   properties:
     instance_name:
       type: string
+      description: A plain scalar
+        that spans two lines
 
 # Form layout
 ui:
   ui:order:
-    - instance_name
-    - "*"
-  instance_name:
+`+tt.order+`  instance_name:
     ui:help: keep me
 `)
 			writeFile(path.Join(templatesDir, "iac", "src", "main.tf"), "# example\n")
@@ -305,14 +309,8 @@ ui:
 			writeFile(path.Join(moduleDir, "variables.tf"), "variable \"replicas\" {\n  type = number\n}\n")
 			writeFile(path.Join(moduleDir, "modules", "net", "main.tf"), "# nested module\n")
 
-			provisioner, err := templates.Provisioner("iac")
-			checkErr(err, t)
-			if provisioner != tt.provisioner {
-				t.Fatalf("Provisioner = %q, want %q", provisioner, tt.provisioner)
-			}
-
 			outDir := path.Join(t.TempDir(), "out")
-			err = cmdbundle.RunNew(&templates.TemplateData{
+			err := cmdbundle.RunNew(&templates.TemplateData{
 				Name:               "foo",
 				TemplateName:       "iac",
 				OutputDir:          outDir,
@@ -343,7 +341,10 @@ ui:
 			if got.Name != "foo" {
 				t.Errorf("name = %q, want foo", got.Name)
 			}
-			for _, keep := range []string{"provisioner: " + tt.provisioner + "\n\n# Inputs\nparams:\n", "\n\n# Form layout\nui:\n", "    ui:help: keep me\n"} {
+			if replaced := !slices.Contains(tt.wantProps, "instance_name"); replaced && strings.Contains(string(rendered), "spans two lines") {
+				t.Errorf("example params left behind:\n%s", rendered)
+			}
+			for _, keep := range []string{"\n\n# Inputs\nparams:\n", "\n\n# Form layout\nui:\n", "    ui:help: keep me\n"} {
 				if !strings.Contains(string(rendered), keep) {
 					t.Errorf("massdriver.yaml lost %q:\n%s", keep, rendered)
 				}

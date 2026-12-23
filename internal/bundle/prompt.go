@@ -10,6 +10,7 @@ import (
 
 	"github.com/AlecAivazis/survey/v2"
 	"github.com/manifoldco/promptui"
+	"github.com/massdriver-cloud/mass/internal/params"
 	"github.com/massdriver-cloud/mass/internal/provisioners"
 	"github.com/massdriver-cloud/mass/internal/templates"
 )
@@ -137,11 +138,11 @@ func getTemplate(t *templates.TemplateData) error {
 
 	t.TemplateName = templateName
 
-	provisioner, provErr := templates.Provisioner(templateName)
+	stepProvisioners, provErr := templates.StepProvisioners(t)
 	if provErr != nil {
 		return provErr
 	}
-	paramsPath, paramsErr := getExistingParamsPath(provisioner)
+	paramsPath, paramsErr := getExistingParamsPath(params.FirstImportable(stepProvisioners))
 	if paramsErr != nil {
 		return paramsErr
 	}

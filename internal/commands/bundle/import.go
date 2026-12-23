@@ -138,7 +138,7 @@ func verifyImport(params map[string]any) map[string]any {
 		missingRequired = params["required"].([]any)
 	}
 
-	for paramName := range missingProperties {
+	for _, paramName := range slices.Sorted(maps.Keys(missingProperties)) {
 		prompt := promptui.Prompt{
 			Label:     "Would you like to import the parameter \"" + paramName + "\"",
 			Default:   "y",
