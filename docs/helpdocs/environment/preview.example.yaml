@@ -17,8 +17,8 @@ copyEnvironmentDefaults: true
 
 # Optional. Set environment-scope attributes for ABAC. Required when the org
 # declares attributes at the environment scope. `${VAR}` references are
-# expanded from the process environment before parsing — handy for piping
-# CI metadata in without rewriting the file.
+# expanded from the process environment — handy for piping CI metadata in
+# without rewriting the file.
 attributes:
   region: us-east-1
   pr: "${GITHUB_PR}"

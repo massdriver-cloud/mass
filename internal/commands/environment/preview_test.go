@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -386,6 +387,98 @@ instances:
 	}
 	if !strings.Contains(warnings.String(), "$action, $status") {
 		t.Errorf("warning %q does not name $action, $status", warnings.String())
+	}
+}
+
+func TestLoadPreviewConfig_SecretsKeepTheExactValue(t *testing.T) {
+	values := []string{
+		"plain", "007123", "0x1F", "1e5", "1.10", "12345678901234567890123", "true", "null", "~", "yes",
+		"abc #def", "p: w", "*abc", "&abc", "@abc", "%abc", "!abc", "'abc", `a"b\n`, "{a}", "[a]", " padded ", "$HOME", "",
+		"-----BEGIN KEY-----\nabc\n-----END KEY-----\n", "tab\tüñ",
+	}
+	entries := map[string]string{
+		"plain":         "- name: PW\n        value: ${MASS_TEST_PW}",
+		"double quoted": "- name: PW\n        value: \"${MASS_TEST_PW}\"",
+		"single quoted": "- name: PW\n        value: '${MASS_TEST_PW}'",
+		"flow mapping":  "- { name: PW, value: ${MASS_TEST_PW} }",
+	}
+	for style, entry := range entries {
+		for _, want := range values {
+			t.Run(fmt.Sprintf("%s %q", style, want), func(t *testing.T) {
+				t.Setenv("MASS_TEST_PW", want)
+				body := "project: demo\nbaseEnvironment: production\ninstances:\n  db:\n    secrets:\n      " + entry + "\n"
+
+				cfg, err := environment.LoadPreviewConfig(writeConfig(t, body), io.Discard)
+				if err != nil {
+					t.Fatalf("LoadPreviewConfig: %v", err)
+				}
+				if got := cfg.Instances["db"].Secrets[0].Value; got != want {
+					t.Errorf("secret = %q, want %q", got, want)
+				}
+			})
+		}
+	}
+}
+
+func TestLoadPreviewConfig_ParamsKeepTheirType(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+		param string
+		want  any
+	}{
+		{name: "integer", value: "3", param: "${MASS_TEST_V}", want: float64(3)},
+		{name: "float", value: "1.5", param: "${MASS_TEST_V}", want: 1.5},
+		{name: "boolean", value: "true", param: "${MASS_TEST_V}", want: true},
+		{name: "joined digits", value: "80", param: "80${MASS_TEST_V}", want: float64(8080)},
+		{name: "empty", value: "", param: "${MASS_TEST_V}", want: nil},
+		{name: "quoted integer", value: "3", param: `"${MASS_TEST_V}"`, want: "3"},
+		{name: "text", value: "abc #def", param: "${MASS_TEST_V}", want: "abc #def"},
+		{name: "yaml syntax", value: "{a: b}", param: "${MASS_TEST_V}", want: "{a: b}"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("MASS_TEST_V", tt.value)
+			body := "project: demo\nbaseEnvironment: production\ninstances:\n  db:\n    params:\n      nested:\n        - v: " + tt.param + "\n"
+
+			cfg, err := environment.LoadPreviewConfig(writeConfig(t, body), io.Discard)
+			if err != nil {
+				t.Fatalf("LoadPreviewConfig: %v", err)
+			}
+			want := map[string]any{"nested": []any{map[string]any{"v": tt.want}}}
+			if got := cfg.Instances["db"].Params; !reflect.DeepEqual(got, want) {
+				t.Errorf("params = %#v, want %#v", got, want)
+			}
+		})
+	}
+}
+
+func TestLoadPreviewConfig_ValuesCannotAddKeys(t *testing.T) {
+	note := "hello\n    version: \"0.0.1\"\ncopySecrets: true"
+	t.Setenv("MASS_TEST_NOTE", note)
+	t.Setenv("MASS_TEST_COPY", "true")
+	body := `
+# ${MASS_TEST_NOTE}
+project: demo
+baseEnvironment: production
+copyEnvironmentDefaults: ${MASS_TEST_COPY}
+instances:
+  api:
+    params:
+      note: ${MASS_TEST_NOTE}
+`
+	cfg, err := environment.LoadPreviewConfig(writeConfig(t, body), io.Discard)
+	if err != nil {
+		t.Fatalf("LoadPreviewConfig: %v", err)
+	}
+	want := &environment.PreviewConfig{
+		Project:                 "demo",
+		BaseEnvironment:         "production",
+		CopyEnvironmentDefaults: true,
+		Instances:               map[string]environment.InstanceOverride{"api": {Params: map[string]any{"note": note}}},
+	}
+	if !reflect.DeepEqual(cfg, want) {
+		t.Errorf("config = %+v, want %+v", cfg, want)
 	}
 }
 
