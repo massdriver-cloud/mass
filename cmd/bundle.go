@@ -151,6 +151,7 @@ func NewCmdBundle() *cobra.Command { //nolint:funlen // cobra command builders a
 	bundlePullCmd := &cobra.Command{
 		Use:   "pull <bundle-name>[@<version>]",
 		Short: "Pull bundle from Massdriver to local directory",
+		Long:  helpdocs.MustRender("bundle/pull"),
 		Args:  cobra.ExactArgs(1),
 		RunE:  runBundlePull,
 	}
