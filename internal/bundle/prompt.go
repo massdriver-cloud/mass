@@ -106,7 +106,7 @@ func getTemplate(t *templates.TemplateData) error {
 			fmt.Println()
 			fmt.Println("💡 Did you know? You can set up bundle templates for faster development!")
 			fmt.Println("   Set MASSDRIVER_TEMPLATES_PATH or templates_path in your config profile.")
-			fmt.Println("   See: https://docs.massdriver.cloud/guides/bundle-templates")
+			fmt.Println("   See: https://docs.massdriver.cloud/bundle-development/publishing/bundle-templates")
 			fmt.Println()
 			fmt.Println("   Continuing without a template - we'll generate a basic massdriver.yaml for you.")
 			fmt.Println()

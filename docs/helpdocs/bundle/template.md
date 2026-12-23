@@ -23,4 +23,4 @@ profiles:
 
 ## Learn More
 
-For more information on bundle templates, see the [Bundle Templates Guide](https://docs.massdriver.cloud/guides/bundle-templates).
+For more information on bundle templates, see the [Bundle Templates Guide](https://docs.massdriver.cloud/bundle-development/publishing/bundle-templates).

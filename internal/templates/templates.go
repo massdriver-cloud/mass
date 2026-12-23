@@ -12,7 +12,7 @@ import (
 const envTemplatesPath = "MASSDRIVER_TEMPLATES_PATH"
 
 // ErrNotConfigured is returned when the templates path has not been set via env var or config file.
-var ErrNotConfigured = errors.New("templates path not configured: set MASSDRIVER_TEMPLATES_PATH environment variable or templates_path in profile in ~/.config/massdriver/config.yaml. See https://docs.massdriver.cloud/guides/bundle-templates for more info")
+var ErrNotConfigured = errors.New("templates path not configured: set MASSDRIVER_TEMPLATES_PATH environment variable or templates_path in profile in ~/.config/massdriver/config.yaml. See https://docs.massdriver.cloud/bundle-development/publishing/bundle-templates for more info")
 
 // TemplateData holds values used when rendering a bundle template.
 type TemplateData struct {

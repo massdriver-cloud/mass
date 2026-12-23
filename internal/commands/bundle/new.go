@@ -65,7 +65,6 @@ func generateApplicationYAML(data *templates.TemplateData) string {
 	return fmt.Sprintf(`# Massdriver Application Specification
 # https://docs.massdriver.cloud/bundle-development/runtimes-and-applications
 
-schema: draft-07
 name: %q
 description: %q
 version: "0.1.0"
@@ -90,9 +89,8 @@ func dependenciesYAML(connections []templates.Connection) string {
 
 func generateMassdriverYAML(data *templates.TemplateData) string {
 	yaml := fmt.Sprintf(`# Massdriver Bundle Specification
-# https://docs.massdriver.cloud/guides/bundle-yaml-spec
+# https://docs.massdriver.cloud/bundle-development/bundle-yaml-spec
 
-schema: draft-07
 name: %q
 description: %q
 source_url: ""
@@ -100,7 +98,7 @@ source_url: ""
 # steps:
 #   - path: src
 #     provisioner: opentofu
-# See provisioners: https://docs.massdriver.cloud/provisioners/overview
+# See provisioners: https://docs.massdriver.cloud/bundle-development/provisioners/overview
 
 params:
   required: []
