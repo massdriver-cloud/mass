@@ -38,6 +38,9 @@ type fakeDeployAPI struct {
 	getFailures int
 
 	tailErr error
+
+	// calls records the order of the create, propose, get and tail calls.
+	calls []string
 }
 
 func (f *fakeDeployAPI) GetInstance(_ context.Context, id string) (*types.Instance, error) {
@@ -53,6 +56,7 @@ func (f *fakeDeployAPI) GetInstance(_ context.Context, id string) (*types.Instan
 }
 
 func (f *fakeDeployAPI) CreateDeployment(_ context.Context, instanceID string, in deployments.CreateInput) (*types.Deployment, error) {
+	f.calls = append(f.calls, "create")
 	f.gotCreateInstID = instanceID
 	f.gotCreateInput = in
 	if f.createErr != nil {
@@ -62,6 +66,7 @@ func (f *fakeDeployAPI) CreateDeployment(_ context.Context, instanceID string, i
 }
 
 func (f *fakeDeployAPI) ProposeDeployment(_ context.Context, instanceID string, in deployments.ProposeInput) (*types.Deployment, error) {
+	f.calls = append(f.calls, "propose")
 	f.proposeCalled = true
 	f.gotCreateInstID = instanceID
 	f.gotProposeInput = in
@@ -72,6 +77,7 @@ func (f *fakeDeployAPI) ProposeDeployment(_ context.Context, instanceID string, 
 }
 
 func (f *fakeDeployAPI) GetDeployment(_ context.Context, _ string) (*types.Deployment, error) {
+	f.calls = append(f.calls, "get")
 	if f.getDeploymentErr != nil {
 		return nil, f.getDeploymentErr
 	}
@@ -83,6 +89,7 @@ func (f *fakeDeployAPI) GetDeployment(_ context.Context, _ string) (*types.Deplo
 }
 
 func (f *fakeDeployAPI) TailLogs(_ context.Context, _ string, _ io.Writer) error {
+	f.calls = append(f.calls, "tail")
 	return f.tailErr
 }
 
@@ -376,6 +383,66 @@ func TestRunDeployPollsWhenTheLogTailFails(t *testing.T) {
 			}
 			if dep.Status != status {
 				t.Errorf("status = %s, want %s", dep.Status, status)
+			}
+		})
+	}
+}
+
+func TestRunDeployStarted(t *testing.T) {
+	instance.DeploymentStatusSleep = 0 //nolint:reassign // intentionally overriding sleep duration in tests
+
+	tests := []struct {
+		name      string
+		opts      instance.DeployOptions
+		status    string
+		createErr error
+		wantErr   bool
+		want      []string
+	}{
+		{
+			name:   "before streaming logs",
+			opts:   instance.DeployOptions{Action: deployments.ActionPlan, LogWriter: io.Discard},
+			status: "COMPLETED",
+			want:   []string{"create", "started dep-1", "tail", "get"},
+		},
+		{
+			name:   "before polling",
+			opts:   instance.DeployOptions{Action: deployments.ActionDecommission},
+			status: "COMPLETED",
+			want:   []string{"create", "started dep-1", "get"},
+		},
+		{
+			name:    "when the run fails",
+			opts:    instance.DeployOptions{Action: deployments.ActionPlan},
+			status:  "FAILED",
+			wantErr: true,
+			want:    []string{"create", "started dep-1", "get"},
+		},
+		{
+			name:      "not when create fails",
+			opts:      instance.DeployOptions{Action: deployments.ActionPlan},
+			createErr: errors.New("forbidden"),
+			wantErr:   true,
+			want:      []string{"create"},
+		},
+		{
+			name: "not for a proposal",
+			opts: instance.DeployOptions{Action: deployments.ActionDecommission, Propose: true},
+			want: []string{"propose"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			api := newDeployFake(map[string]any{"size": "small"}, tt.status)
+			api.createErr = tt.createErr
+			tt.opts.Started = func(d *types.Deployment) { api.calls = append(api.calls, "started "+d.ID) }
+
+			_, err := instance.RunDeploy(t.Context(), api, "ecomm-prod-cache", tt.opts)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, wantErr %t", err, tt.wantErr)
+			}
+			if !reflect.DeepEqual(api.calls, tt.want) {
+				t.Errorf("got calls %v, wanted %v", api.calls, tt.want)
 			}
 		})
 	}

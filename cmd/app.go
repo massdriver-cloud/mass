@@ -9,7 +9,6 @@ import (
 	"github.com/massdriver-cloud/mass/docs/helpdocs"
 	"github.com/massdriver-cloud/mass/internal/commands/app"
 	"github.com/massdriver-cloud/mass/internal/commands/instance"
-	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/deployments"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/instances"
 	"github.com/spf13/cobra"
 )
@@ -334,7 +333,9 @@ func runAppPromote(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	reportDeployOutcome(ctx, mdClient, deployments.ActionProvision, targetID, propose, deployment)
+	if propose {
+		reportDeployProposed(ctx, mdClient, targetID, deployment)
+	}
 	return nil
 }
 
