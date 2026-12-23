@@ -8,132 +8,174 @@ import (
 	"github.com/massdriver-cloud/mass/internal/commands/bundle"
 )
 
+const importHeader = `name: "test-bundle"
+description: "Bundles to test things"
+steps:
+  - path: src
+    provisioner: opentofu
+`
+
 func TestImportParams(t *testing.T) {
 	type test struct {
-		name       string
-		mdyamlPath string
-		tfContent  string
-		want       string
+		name   string
+		mdyaml string
+		files  map[string]string
+		want   string
 	}
 	tests := []test{
 		{
-			name:       "empty-params",
-			mdyamlPath: "testdata/empty-massdriver.yaml",
-			tfContent:  `variable "new" {type = string}`,
-			want: `schema: draft-07
-name: "test-bundle"
-description: "Bundles to test things"
-source_url: github.com/YOUR_NAME_HERE/test-bundle
-access: private
-type: infrastructure
-steps:
-    - path: src
-      provisioner: opentofu
-params:
-    properties:
-        new:
-            title: new
-            type: string
-    required:
-        - new
-connections: {}
-artifacts: {}
+			name:   "empty-params",
+			mdyaml: importHeader + "params: {}\nui: {}\n",
+			files:  map[string]string{"src/main.tf": `variable "new" {type = string}`},
+			want: importHeader + `params:
+  properties:
+    new:
+      title: new
+      type: string
+  required:
+    - new
 ui: {}
 `,
 		},
 		{
-			name:       "same-params",
-			mdyamlPath: "testdata/foo-massdriver.yaml",
-			tfContent:  `variable "foo" {type = string}`,
-			want: `schema: draft-07
+			name:   "no params key",
+			mdyaml: importHeader,
+			files:  map[string]string{"src/main.tf": `variable "new" {type = string}`},
+			want: importHeader + `params:
+  properties:
+    new:
+      title: new
+      type: string
+  required:
+    - new
+`,
+		},
+		{
+			name:   "same-params",
+			mdyaml: importHeader + "params:\n  properties:\n    foo:\n      type: string\n  required:\n    - foo\nui: {}\n",
+			files:  map[string]string{"src/main.tf": `variable "foo" {type = string}`},
+			want:   importHeader + "params:\n  properties:\n    foo:\n      type: string\n  required:\n    - foo\nui: {}\n",
+		},
+		{
+			name: "keeps comments and blank lines",
+			mdyaml: `# My bundle
 name: "test-bundle"
-description: "Bundles to test things"
-source_url: github.com/YOUR_NAME_HERE/test-bundle
-access: private
-type: infrastructure
 steps:
   - path: src
     provisioner: opentofu
+
+# Inputs
 params:
   properties:
+    # the foo
     foo:
       type: string
   required:
     - foo
-connections: {}
-artifacts: {}
-ui: {}
+
+# Form layout
+ui:
+  ui:order:
+    - foo
+`,
+			files: map[string]string{"src/main.tf": `variable "new" {type = string}`},
+			want: `# My bundle
+name: "test-bundle"
+steps:
+  - path: src
+    provisioner: opentofu
+
+# Inputs
+params:
+  properties:
+    # the foo
+    foo:
+      type: string
+    new:
+      title: new
+      type: string
+  required:
+    - foo
+    - new
+
+# Form layout
+ui:
+  ui:order:
+    - foo
+    - new
 `,
 		},
 		{
-			name:       "simple-add",
-			mdyamlPath: "testdata/foo-massdriver.yaml",
-			tfContent:  `variable "new" {type = string}`,
-			want: `schema: draft-07
-name: "test-bundle"
-description: "Bundles to test things"
-source_url: github.com/YOUR_NAME_HERE/test-bundle
-access: private
-type: infrastructure
+			name: "merges steps and skips custom provisioners",
+			mdyaml: `name: "test-bundle"
 steps:
-    - path: src
-      provisioner: opentofu
+  - path: infra
+    provisioner: opentofu
+  - path: custom
+    provisioner: ghcr.io/acme/pulumi
+  - path: app
+    provisioner: opentofu
+params: {}
+ui:
+  ui:order:
+    - "*"
+`,
+			files: map[string]string{
+				"infra/main.tf":  `variable "a" {type = string}`,
+				"custom/main.ts": `export {}`,
+				"app/main.tf":    `variable "b" {type = number}`,
+			},
+			want: `name: "test-bundle"
+steps:
+  - path: infra
+    provisioner: opentofu
+  - path: custom
+    provisioner: ghcr.io/acme/pulumi
+  - path: app
+    provisioner: opentofu
 params:
-    properties:
-        foo:
-            type: string
-        new:
-            title: new
-            type: string
-    required:
-        - foo
-        - new
-connections: {}
-artifacts: {}
-ui: {}
+  properties:
+    a:
+      title: a
+      type: string
+    b:
+      title: b
+      type: number
+  required:
+    - a
+    - b
+ui:
+  ui:order:
+    - "*"
 `,
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// Setup temporary directory for testing
 			testDir := t.TempDir()
-
-			// Copy the massdriver.yaml file to the temporary directory
-			mdYamlContent, err := os.ReadFile(tc.mdyamlPath)
-			if err != nil {
-				t.Fatalf("Failed to read massdriver.yaml file: %v", err)
+			if err := os.WriteFile(path.Join(testDir, "massdriver.yaml"), []byte(tc.mdyaml), 0600); err != nil {
+				t.Fatal(err)
 			}
-			err = os.WriteFile(path.Join(testDir, "massdriver.yaml"), mdYamlContent, 0644)
-			if err != nil {
-				t.Fatalf("Failed to write massdriver.yaml file: %v", err)
-			}
-
-			err = os.MkdirAll(path.Join(testDir, "src"), 0755)
-			if err != nil {
-				t.Fatalf("Failed to create src directory: %v", err)
-			}
-			err = os.WriteFile(path.Join(testDir, "src", "main.tf"), []byte(tc.tfContent), 0644)
-			if err != nil {
-				t.Fatalf("Failed to write main.tf file: %v", err)
+			for name, content := range tc.files {
+				if err := os.MkdirAll(path.Join(testDir, path.Dir(name)), 0750); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path.Join(testDir, name), []byte(content), 0600); err != nil {
+					t.Fatal(err)
+				}
 			}
 
-			// Run the ImportParams function
-			err = bundle.RunImport(testDir, true)
-			if err != nil {
-				t.Fatalf("ImportParams returned an error: %v", err)
+			if err := bundle.RunImport(testDir, true); err != nil {
+				t.Fatalf("RunImport returned an error: %v", err)
 			}
 
-			// Read the updated massdriver.yaml file
 			got, err := os.ReadFile(path.Join(testDir, "massdriver.yaml"))
 			if err != nil {
-				t.Fatalf("Failed to read updated massdriver.yaml: %v", err)
+				t.Fatal(err)
 			}
-
-			// Verify the updated content
 			if string(got) != tc.want {
-				t.Errorf("Updated massdriver.yaml content does not match expected content.\nWant:\n%s\nGot:\n%s", tc.want, string(got))
+				t.Errorf("massdriver.yaml mismatch.\nWant:\n%s\nGot:\n%s", tc.want, got)
 			}
 		})
 	}
