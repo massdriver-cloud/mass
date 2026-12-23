@@ -14,7 +14,7 @@ Export a project from Massdriver
 
 Exports a project to the local filesystem. This is useful for backups and migrations.
 
-Each instance is exported under the current directory as `<project>/<environment>/<component>`:
+Data is exported into a directory named after the project ID, with a subdirectory per environment and, inside each, a subdirectory per instance named after its component. For example, `web` is written to:
 
 ```bash
 web

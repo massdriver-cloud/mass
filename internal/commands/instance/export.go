@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/Khan/genqlient/graphql"
@@ -217,18 +216,18 @@ func isUnknownLastAppliedVersionField(err error) bool {
 	return strings.Contains(err.Error(), `Cannot query field "lastAppliedVersion"`)
 }
 
-// RunExport fetches an instance by slug or ID and exports it to the current directory.
+// RunExport fetches an instance by slug or ID and exports it into a directory named after its ID.
 func RunExport(ctx context.Context, mdClient *massdriver.Client, instanceSlugOrID string) error {
 	inst, err := mdClient.Instances.Get(ctx, instanceSlugOrID)
 	if err != nil {
 		return fmt.Errorf("failed to get instance %s: %w", instanceSlugOrID, err)
 	}
 
-	return ExportInstance(ctx, mdClient, inst, ".")
+	return ExportInstance(ctx, mdClient, inst, inst.ID)
 }
 
-// ExportInstance exports an instance to baseDirectory using default production dependencies.
-func ExportInstance(ctx context.Context, mdClient *massdriver.Client, inst *types.Instance, baseDirectory string) error {
+// ExportInstance exports an instance into directory using default production dependencies.
+func ExportInstance(ctx context.Context, mdClient *massdriver.Client, inst *types.Instance, directory string) error {
 	config := ExportInstanceConfig{
 		FileSystem:       &DefaultFileSystem{},
 		BundleFetcher:    &DefaultBundleFetcher{Client: mdClient},
@@ -241,17 +240,13 @@ func ExportInstance(ctx context.Context, mdClient *massdriver.Client, inst *type
 		},
 	}
 
-	return ExportInstanceWithConfig(ctx, &config, inst, baseDirectory)
+	return ExportInstanceWithConfig(ctx, &config, inst, directory)
 }
 
 // ExportInstanceWithConfig exports an instance using the provided configuration and dependency overrides.
-func ExportInstanceWithConfig(ctx context.Context, config *ExportInstanceConfig, inst *types.Instance, baseDirectory string) error {
+func ExportInstanceWithConfig(ctx context.Context, config *ExportInstanceConfig, inst *types.Instance, directory string) error {
 	if validateErr := validateInstanceExport(inst); validateErr != nil {
 		return fmt.Errorf("instance validation failed: %w", validateErr)
-	}
-	instanceDir, dirErr := exportDir(inst.ID)
-	if dirErr != nil {
-		return fmt.Errorf("instance validation failed: %w", dirErr)
 	}
 
 	if inst.Status != "PROVISIONED" {
@@ -267,7 +262,6 @@ func ExportInstanceWithConfig(ctx context.Context, config *ExportInstanceConfig,
 		return fmt.Errorf("instance %s has no deployed version", inst.ID)
 	}
 
-	directory := filepath.Join(baseDirectory, instanceDir)
 	if err := config.FileSystem.MkdirAll(directory, 0755); err != nil {
 		return fmt.Errorf("failed to create directory for instance %s: %w", inst.ID, err)
 	}
@@ -299,20 +293,17 @@ func ExportInstanceWithConfig(ctx context.Context, config *ExportInstanceConfig,
 	return nil
 }
 
-// The API returns only full IDs such as ecomm-prod-db. Project, environment
-// and component IDs are lowercase alphanumeric, so splitting on "-" recovers
-// each one's short ID.
-func exportDir(id string) (string, error) {
-	parts := strings.Split(id, "-")
-	if len(parts) != 3 || slices.Contains(parts, "") {
-		return "", fmt.Errorf("instance ID %q is not in the form <project>-<environment>-<component>", id)
-	}
-	return filepath.Join(parts...), nil
-}
-
 func validateInstanceExport(inst *types.Instance) error {
 	if inst == nil {
 		return errors.New("instance is nil")
+	}
+
+	if inst.Component == nil {
+		return fmt.Errorf("instance %s component is nil", inst.ID)
+	}
+
+	if inst.Component.ID == "" {
+		return fmt.Errorf("instance %s component id is empty", inst.ID)
 	}
 
 	if inst.Status == "PROVISIONED" {

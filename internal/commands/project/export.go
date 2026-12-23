@@ -4,6 +4,8 @@ package project
 import (
 	"context"
 	"fmt"
+	"path/filepath"
+	"strings"
 
 	"github.com/massdriver-cloud/mass/internal/commands/environment"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver"
@@ -28,7 +30,9 @@ func RunExport(ctx context.Context, mdClient *massdriver.Client, projectIDOrSlug
 
 	for i := range proj.Environments {
 		env := &proj.Environments[i]
-		if exportErr := environment.ExportEnvironment(ctx, mdClient, env, "."); exportErr != nil {
+		// Environment IDs are the project ID, "-", then the environment's short ID.
+		dir := filepath.Join(proj.ID, strings.TrimPrefix(env.ID, proj.ID+"-"))
+		if exportErr := environment.ExportEnvironment(ctx, mdClient, env, dir); exportErr != nil {
 			return fmt.Errorf("failed to export environment %s: %w", env.ID, exportErr)
 		}
 	}
