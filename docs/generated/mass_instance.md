@@ -45,4 +45,5 @@ Instances are used to:
 * [mass instance orphan](/cli/commands/mass_instance_orphan)	 - Orphan an instance (reset to INITIALIZED, optionally clearing state locks)
 * [mass instance remote-reference](/cli/commands/mass_instance_remote-reference)	 - Manage an instance's remote-reference connection overrides
 * [mass instance rollback](/cli/commands/mass_instance_rollback)	 - Propose rolling an instance back to a past completed deployment
+* [mass instance state](/cli/commands/mass_instance_state)	 - Inspect and unlock an instance's OpenTofu/Terraform state
 * [mass instance version](/cli/commands/mass_instance_version)	 - Set instance version
