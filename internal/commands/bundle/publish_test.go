@@ -13,7 +13,7 @@ func TestResolveVersion(t *testing.T) {
 
 	tests := []struct {
 		name               string
-		existingTags       []string
+		exists             bool
 		developmentRelease bool
 		wantErr            string
 		wantRegexp         string
@@ -21,25 +21,25 @@ func TestResolveVersion(t *testing.T) {
 	}{
 		{
 			name:               "existing version non-dev",
-			existingTags:       []string{"1.0.0"},
+			exists:             true,
 			developmentRelease: false,
 			wantErr:            "version 1.0.0 already exists for bundle test-bundle",
 		},
 		{
 			name:               "existing version development release",
-			existingTags:       []string{"1.0.0"},
+			exists:             true,
 			developmentRelease: true,
 			wantErr:            "version 1.0.0 already exists for bundle test-bundle - cannot publish a development release for an existing version",
 		},
 		{
 			name:               "valid version",
-			existingTags:       []string{},
+			exists:             false,
 			developmentRelease: false,
 			wantVersion:        "1.0.0",
 		},
 		{
 			name:               "valid development release version",
-			existingTags:       []string{},
+			exists:             false,
 			developmentRelease: true,
 			wantRegexp:         `^1\.0\.0-dev\.\d{8}T\d{6}Z$`,
 		},
@@ -47,7 +47,7 @@ func TestResolveVersion(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			ver, err := resolveVersion(b, tc.existingTags, tc.developmentRelease)
+			ver, err := resolveVersion(b, tc.exists, tc.developmentRelease)
 			if tc.wantErr != "" {
 				require.Error(t, err)
 				require.EqualError(t, err, tc.wantErr)
