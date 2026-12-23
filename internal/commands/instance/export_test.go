@@ -96,7 +96,7 @@ func TestExportInstance(t *testing.T) {
 	tests := []struct {
 		name          string
 		instance      *types.Instance
-		baseDir       string
+		directory     string
 		setupMocks    func(*MockFileSystem, *MockBundleFetcher, *MockResourceLister, *MockResourceExporter, *MockStateFetcher)
 		expectedDirs  []string
 		expectedFiles []string
@@ -118,27 +118,27 @@ func TestExportInstance(t *testing.T) {
 					{StepName: "src", StateURL: "https://api.example.com/state/ecomm-prod-db/src"},
 				},
 			},
-			baseDir: "/tmp/export",
+			directory: "/tmp/export",
 			setupMocks: func(mfs *MockFileSystem, mbf *MockBundleFetcher, mrl *MockResourceLister, mre *MockResourceExporter, msf *MockStateFetcher) {
-				mfs.On("MkdirAll", "/tmp/export/db", os.FileMode(0755)).Return(nil)
-				mfs.On("WriteFile", "/tmp/export/db/params.json", mock.Anything, os.FileMode(0644)).Return(nil)
+				mfs.On("MkdirAll", "/tmp/export", os.FileMode(0755)).Return(nil)
+				mfs.On("WriteFile", "/tmp/export/params.json", mock.Anything, os.FileMode(0644)).Return(nil)
 
-				mbf.On("FetchBundle", mock.Anything, "test-bundle", "1.2.3", "/tmp/export/db").Return(nil)
+				mbf.On("FetchBundle", mock.Anything, "test-bundle", "1.2.3", "/tmp/export").Return(nil)
 
 				mrl.On("ListInstanceResources", mock.Anything, "ecomm-prod-db").Return([]types.Resource{
 					{ID: "resource-1", Name: "test-resource", Field: "output"},
 				}, nil)
 				mre.On("ExportResource", mock.Anything, "resource-1", "json").Return(`{"data": "test"}`, nil)
-				mfs.On("WriteFile", "/tmp/export/db/artifact_output.json", mock.Anything, os.FileMode(0644)).Return(nil)
+				mfs.On("WriteFile", "/tmp/export/artifact_output.json", mock.Anything, os.FileMode(0644)).Return(nil)
 
 				msf.On("FetchState", mock.Anything, "https://api.example.com/state/ecomm-prod-db/src").Return(map[string]any{"version": "1.0"}, nil)
-				mfs.On("WriteFile", "/tmp/export/db/src.tfstate.json", mock.Anything, os.FileMode(0644)).Return(nil)
+				mfs.On("WriteFile", "/tmp/export/src.tfstate.json", mock.Anything, os.FileMode(0644)).Return(nil)
 			},
-			expectedDirs: []string{"/tmp/export/db"},
+			expectedDirs: []string{"/tmp/export"},
 			expectedFiles: []string{
-				"/tmp/export/db/params.json",
-				"/tmp/export/db/artifact_output.json",
-				"/tmp/export/db/src.tfstate.json",
+				"/tmp/export/params.json",
+				"/tmp/export/artifact_output.json",
+				"/tmp/export/src.tfstate.json",
 			},
 			wantErr: false,
 		},
@@ -157,20 +157,20 @@ func TestExportInstance(t *testing.T) {
 					{StepName: "src", StateURL: "https://api.example.com/state/ecomm-prod-cache/src"},
 				},
 			},
-			baseDir: "/tmp/export",
+			directory: "/tmp/export",
 			setupMocks: func(mfs *MockFileSystem, mbf *MockBundleFetcher, mrl *MockResourceLister, mre *MockResourceExporter, msf *MockStateFetcher) {
-				mfs.On("MkdirAll", "/tmp/export/cache", os.FileMode(0755)).Return(nil)
-				mfs.On("WriteFile", "/tmp/export/cache/params.json", mock.Anything, os.FileMode(0644)).Return(nil)
+				mfs.On("MkdirAll", "/tmp/export", os.FileMode(0755)).Return(nil)
+				mfs.On("WriteFile", "/tmp/export/params.json", mock.Anything, os.FileMode(0644)).Return(nil)
 
-				mbf.On("FetchBundle", mock.Anything, "cache-bundle", "0.1.0", "/tmp/export/cache").Return(nil)
+				mbf.On("FetchBundle", mock.Anything, "cache-bundle", "0.1.0", "/tmp/export").Return(nil)
 
 				mrl.On("ListInstanceResources", mock.Anything, "ecomm-prod-cache").Return([]types.Resource{}, nil)
 
 				msf.On("FetchState", mock.Anything, "https://api.example.com/state/ecomm-prod-cache/src").Return(nil, instance.ErrNoState)
 			},
-			expectedDirs: []string{"/tmp/export/cache"},
+			expectedDirs: []string{"/tmp/export"},
 			expectedFiles: []string{
-				"/tmp/export/cache/params.json",
+				"/tmp/export/params.json",
 			},
 			wantErr: false,
 		},
@@ -182,7 +182,7 @@ func TestExportInstance(t *testing.T) {
 				Bundle:    &types.Bundle{Name: "pending-bundle"},
 				Component: &types.Component{ID: "pending"},
 			},
-			baseDir: "/tmp/export",
+			directory: "/tmp/export",
 			setupMocks: func(mfs *MockFileSystem, mbf *MockBundleFetcher, mrl *MockResourceLister, mre *MockResourceExporter, msf *MockStateFetcher) {
 			},
 			expectedDirs:  []string{},
@@ -190,9 +190,9 @@ func TestExportInstance(t *testing.T) {
 			wantErr:       false,
 		},
 		{
-			name:     "validation error for invalid instance",
-			instance: &types.Instance{ID: "invalid-instance"},
-			baseDir:  "/tmp/export",
+			name:      "validation error for invalid instance",
+			instance:  &types.Instance{ID: "invalid-instance"},
+			directory: "/tmp/export",
 			setupMocks: func(mfs *MockFileSystem, mbf *MockBundleFetcher, mrl *MockResourceLister, mre *MockResourceExporter, msf *MockStateFetcher) {
 			},
 			expectedDirs:  []string{},
@@ -223,7 +223,7 @@ func TestExportInstance(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 			defer cancel()
 
-			err := instance.ExportInstanceWithConfig(ctx, &config, tt.instance, tt.baseDir)
+			err := instance.ExportInstanceWithConfig(ctx, &config, tt.instance, tt.directory)
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -296,9 +296,9 @@ func TestExportInstance_BundleVersion(t *testing.T) {
 			}
 
 			mockFS := &MockFileSystem{}
-			mockFS.On("MkdirAll", "/tmp/export/db", os.FileMode(0755)).Return(nil)
+			mockFS.On("MkdirAll", "/tmp/export", os.FileMode(0755)).Return(nil)
 			mockBundleFetcher := &MockBundleFetcher{}
-			mockBundleFetcher.On("FetchBundle", mock.Anything, "aws-rds-postgres", tt.wantVersion, "/tmp/export/db").Return(nil)
+			mockBundleFetcher.On("FetchBundle", mock.Anything, "aws-rds-postgres", tt.wantVersion, "/tmp/export").Return(nil)
 			mockResourceLister := &MockResourceLister{}
 			mockResourceLister.On("ListInstanceResources", mock.Anything, "ecomm-prod-db").Return([]types.Resource{}, nil)
 
@@ -433,6 +433,34 @@ func TestDefaultStateFetcherUsesBasicAuth(t *testing.T) {
 			assert.Equal(t, orgID, gotUser)
 			assert.Equal(t, tc.apiKey, gotPass)
 			assert.Equal(t, map[string]any{"version": float64(4), "serial": float64(1)}, state)
+		})
+	}
+}
+
+func TestChildDir(t *testing.T) {
+	tests := []struct {
+		name     string
+		parentID string
+		id       string
+		want     string
+		wantErr  bool
+	}{
+		{name: "instance under environment", parentID: "web-prod", id: "web-prod-app", want: "app"},
+		{name: "environment under project", parentID: "web", id: "web-prod", want: "prod"},
+		{name: "parent ID is a prefix of another segment", parentID: "web-prod", id: "web-production-app", wantErr: true},
+		{name: "different parent", parentID: "web-prod", id: "api-prod-app", wantErr: true},
+		{name: "nothing after the parent", parentID: "web-prod", id: "web-prod-", wantErr: true},
+		{name: "same as the parent", parentID: "web-prod", id: "web-prod", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := instance.ChildDir(tt.parentID, tt.id)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, wantErr %t", err, tt.wantErr)
+			}
+			if got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
 		})
 	}
 }

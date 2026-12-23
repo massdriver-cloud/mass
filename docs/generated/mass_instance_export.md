@@ -14,10 +14,10 @@ Export instances
 
 Exports an instance to the local filesystem. This is useful for backups and migrations.
 
-Data will be exported into a directory, named via the instance slug:
+Data is exported into a directory named after the instance ID. For example, `web-prod-app` is written to `web-prod-app/`:
 
 ```bash
-instance
+web-prod-app
 ├── artifact_<name>.json
 ├── bundle
 │   ├── <data...>
@@ -42,7 +42,7 @@ mass instance export <project-slug>-<environment-slug>-<instance-slug>
 ## Examples
 
 ```bash
-# Export the "app" instance in the "prod" environment of the "web" project
+# Export the "app" instance in the "prod" environment of the "web" project into web-prod-app/
 mass instance export web-prod-app
 ```
 

@@ -20,11 +20,12 @@ func RunExport(ctx context.Context, mdClient *massdriver.Client, environmentIDOr
 		return err
 	}
 
-	return ExportEnvironment(ctx, mdClient, env, ".")
+	return ExportEnvironment(ctx, mdClient, env, env.ID)
 }
 
-// ExportEnvironment exports every instance in the given environment into a subdirectory of baseDir.
-func ExportEnvironment(ctx context.Context, mdClient *massdriver.Client, env *types.Environment, baseDir string) error {
+// ExportEnvironment exports each instance in the given environment into a
+// subdirectory of directory named after the instance's component.
+func ExportEnvironment(ctx context.Context, mdClient *massdriver.Client, env *types.Environment, directory string) error {
 	if validateErr := validateEnvironmentExport(env); validateErr != nil {
 		return fmt.Errorf("environment validation failed: %w", validateErr)
 	}
@@ -39,7 +40,6 @@ func ExportEnvironment(ctx context.Context, mdClient *massdriver.Client, env *ty
 		return errors.New("environment must have at least one instance")
 	}
 
-	directory := filepath.Join(baseDir, env.ID)
 	for i := range slim {
 		// List returns slim instances (no params/statePaths/resources); fetch
 		// the full record so ExportInstance has everything it needs.
@@ -47,7 +47,11 @@ func ExportEnvironment(ctx context.Context, mdClient *massdriver.Client, env *ty
 		if getErr != nil {
 			return fmt.Errorf("failed to get instance %s: %w", slim[i].ID, getErr)
 		}
-		if exportErr := instance.ExportInstance(ctx, mdClient, full, directory); exportErr != nil {
+		component, dirErr := instance.ChildDir(env.ID, full.ID)
+		if dirErr != nil {
+			return fmt.Errorf("failed to export instance %s: %w", full.ID, dirErr)
+		}
+		if exportErr := instance.ExportInstance(ctx, mdClient, full, filepath.Join(directory, component)); exportErr != nil {
 			return fmt.Errorf("failed to export instance %s: %w", full.ID, exportErr)
 		}
 	}

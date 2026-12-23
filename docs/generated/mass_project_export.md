@@ -14,20 +14,20 @@ Export a project from Massdriver
 
 Exports a project to the local filesystem. This is useful for backups and migrations.
 
-Data will be exported in a tiered file structure, with directory names as the project/environment/instance slugs:
+Data is exported into a directory named after the project ID, with a subdirectory per environment and, inside each, a subdirectory per instance named after its component. For example, `web` is written to:
 
 ```bash
-project
-├── env1
-│   ├── instance1
+web
+├── prod
+│   ├── app
 │   │   ├── <data...>
-│   ├── instance2
-│   │   ├── <data...>
-├── env2
-│   ├── instance1
-│   │   ├── <data...>
-│   ├── instance2
-│   │   ├── <data...>
+│   └── db
+│       ├── <data...>
+└── staging
+    ├── app
+    │   ├── <data...>
+    └── db
+        ├── <data...>
 ```
 
 For information about what will be exported for each environment, refer to the `mass environment export` command.
@@ -42,7 +42,7 @@ mass project export <project-slug>
 ## Examples
 
 ```bash
-# Export the "web" project
+# Export the "web" project into web/
 mass project export web
 ```
 
