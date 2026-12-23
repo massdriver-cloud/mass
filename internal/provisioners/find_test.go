@@ -95,3 +95,27 @@ func TestFindMissingFromAirlock(t *testing.T) {
 		})
 	}
 }
+
+func TestFindMissingFromMassdriverRequiredOrder(t *testing.T) {
+	inputs := map[string]any{
+		"properties": map[string]any{
+			"zeta": map[string]any{"type": "string"}, "alpha": map[string]any{"type": "string"},
+			"mid": map[string]any{"type": "string"}, "beta": map[string]any{"type": "string"},
+			"kept": map[string]any{"type": "string"},
+		},
+		"required": []any{"zeta", "mid", "alpha", "beta", "kept"},
+	}
+	md := map[string]any{"properties": map[string]any{"kept": map[string]any{"type": "string"}}}
+	want := []any{"alpha", "beta", "mid", "zeta"}
+
+	// Map order is random, so one lucky run could pass an unsorted implementation.
+	for range 20 {
+		got := provisioners.FindMissingFromMassdriver(inputs, md)
+		if !reflect.DeepEqual(got["required"], want) {
+			t.Fatalf("required = %v, want %v", got["required"], want)
+		}
+		if props, _ := got["properties"].(map[string]any); len(props) != 4 {
+			t.Fatalf("properties = %v, want the 4 missing ones", props)
+		}
+	}
+}

@@ -1,6 +1,7 @@
 package provisioners
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/massdriver-cloud/airlock/pkg/schema"
@@ -91,9 +92,10 @@ func FindMissingFromMassdriver(airlockInputsSchema map[string]any, mdParamsSchem
 	missingRequired := []any{}
 
 	// check each variable in the massdriver schema, and if doesn't already exist as a declared variable in the airlock, add it to the list of missing
-	for airlockParamName, airlockParamValue := range airlockProperties {
+	// Sorted so the required list comes out in the same order every run.
+	for _, airlockParamName := range slices.Sorted(maps.Keys(airlockProperties)) {
 		if _, exists := mdProperties[airlockParamName]; !exists {
-			missingProperties[airlockParamName] = airlockParamValue
+			missingProperties[airlockParamName] = airlockProperties[airlockParamName]
 			for _, elem := range airlockRequired {
 				elemStr, elemOk := elem.(string)
 				if !elemOk {
