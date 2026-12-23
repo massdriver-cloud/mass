@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/manifoldco/promptui"
@@ -38,18 +39,34 @@ func RunImport(buildPath string, skipVerify bool) error {
 		return unmarshalBundleErr
 	}
 
-	missing := map[string]any{}
+	missingProperties := map[string]any{}
+	missingRequired := []any{}
 	for _, step := range b.Steps {
 		prov := provisioners.NewProvisioner(step.Provisioner)
 		inputs, readProvErr := prov.ReadProvisionerInputs(filepath.Join(buildPath, step.Path))
 		if readProvErr != nil {
 			return readProvErr
 		}
-		maps.Copy(missing, provisioners.FindMissingFromMassdriver(inputs, b.CombineParamsConnsMetadata()))
+		stepMissing := provisioners.FindMissingFromMassdriver(inputs, b.CombineParamsConnsMetadata())
+		if properties, ok := stepMissing["properties"].(map[string]any); ok {
+			maps.Copy(missingProperties, properties)
+		}
+		if required, ok := stepMissing["required"].([]any); ok {
+			for _, name := range required {
+				if !slices.Contains(missingRequired, name) {
+					missingRequired = append(missingRequired, name)
+				}
+			}
+		}
 	}
+	missing := map[string]any{"properties": missingProperties, "required": missingRequired}
 
 	if !skipVerify {
 		missing = verifyImport(missing)
+	}
+	// Names are collected from maps, whose order changes between runs.
+	if required, ok := missing["required"].([]any); ok {
+		slices.SortFunc(required, func(a, b any) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
 	}
 
 	missingProps, missingPropsOk := missing["properties"].(map[string]any)
@@ -90,6 +107,12 @@ func RunImport(buildPath string, skipVerify bool) error {
 		}
 	}
 
+	if paramsNodeValue == nil {
+		paramsNodeValue = &yaml3.Node{Kind: yaml3.MappingNode}
+		node.Content[0].Content = append(node.Content[0].Content, &yaml3.Node{Kind: yaml3.ScalarNode, Value: "params"}, paramsNodeValue)
+	}
+	fillNullNode(paramsNodeValue, yaml3.MappingNode)
+
 	// If params node doesn't contain properties or required, add them
 	if paramsNodePropertiesNodeValue == nil {
 		paramsNodePropertiesNodeValue = &yaml3.Node{
@@ -104,6 +127,9 @@ func RunImport(buildPath string, skipVerify bool) error {
 		}
 		paramsNodeValue.Content = append(paramsNodeValue.Content, &yaml3.Node{Kind: yaml3.ScalarNode, Value: "required", Style: 0}, paramsNodeRequiredNodeValue)
 	}
+
+	fillNullNode(paramsNodePropertiesNodeValue, yaml3.MappingNode)
+	fillNullNode(paramsNodeRequiredNodeValue, yaml3.SequenceNode)
 
 	// Convert the missing properties and required to yaml3.Nodes
 	var missingPropertiesNodeValue *yaml3.Node
@@ -137,6 +163,14 @@ func RunImport(buildPath string, skipVerify bool) error {
 	fmt.Println("Updated massdriver.yaml with missing parameters.")
 
 	return nil
+}
+
+// A key with no value, such as `params:`, parses as a null scalar, and the
+// encoder drops any children added to a scalar.
+func fillNullNode(node *yaml3.Node, kind yaml3.Kind) {
+	if node.Kind == yaml3.ScalarNode && node.Tag == "!!null" {
+		node.Kind, node.Tag, node.Value = kind, "", ""
+	}
 }
 
 //nolint:gocognit // inherently complex due to deep schema validation logic
