@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/Khan/genqlient/graphql"
@@ -248,6 +249,10 @@ func ExportInstanceWithConfig(ctx context.Context, config *ExportInstanceConfig,
 	if validateErr := validateInstanceExport(inst); validateErr != nil {
 		return fmt.Errorf("instance validation failed: %w", validateErr)
 	}
+	instanceDir, dirErr := exportDir(inst.ID)
+	if dirErr != nil {
+		return fmt.Errorf("instance validation failed: %w", dirErr)
+	}
 
 	if inst.Status != "PROVISIONED" {
 		fmt.Printf("Instance %s is not 'PROVISIONED', skipping export.\n", inst.ID)
@@ -262,7 +267,7 @@ func ExportInstanceWithConfig(ctx context.Context, config *ExportInstanceConfig,
 		return fmt.Errorf("instance %s has no deployed version", inst.ID)
 	}
 
-	directory := filepath.Join(baseDirectory, inst.Component.ID)
+	directory := filepath.Join(baseDirectory, instanceDir)
 	if err := config.FileSystem.MkdirAll(directory, 0755); err != nil {
 		return fmt.Errorf("failed to create directory for instance %s: %w", inst.ID, err)
 	}
@@ -294,17 +299,20 @@ func ExportInstanceWithConfig(ctx context.Context, config *ExportInstanceConfig,
 	return nil
 }
 
+// The API returns only full IDs such as ecomm-prod-db. Project, environment
+// and component IDs are lowercase alphanumeric, so splitting on "-" recovers
+// each one's short ID.
+func exportDir(id string) (string, error) {
+	parts := strings.Split(id, "-")
+	if len(parts) != 3 || slices.Contains(parts, "") {
+		return "", fmt.Errorf("instance ID %q is not in the form <project>-<environment>-<component>", id)
+	}
+	return filepath.Join(parts...), nil
+}
+
 func validateInstanceExport(inst *types.Instance) error {
 	if inst == nil {
 		return errors.New("instance is nil")
-	}
-
-	if inst.Component == nil {
-		return fmt.Errorf("instance %s component is nil", inst.ID)
-	}
-
-	if inst.Component.ID == "" {
-		return fmt.Errorf("instance %s component id is empty", inst.ID)
 	}
 
 	if inst.Status == "PROVISIONED" {

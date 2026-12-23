@@ -2,14 +2,15 @@
 
 Exports an environment to the local filesystem. This is useful for backups and migrations.
 
-Data will be exported in a tiered file structure, with directory names as the environment/instance slugs:
+Each instance is exported under the current directory as `<project>/<environment>/<component>`:
 
 ```bash
-env
-├── instance1
-│   ├── <data...>
-├── instance2
-│   ├── <data...>
+web
+└── prod
+    ├── app
+    │   ├── <data...>
+    └── db
+        ├── <data...>
 ```
 
 For information about what will be exported for each instance, refer to the `mass instance export` command.
@@ -17,12 +18,12 @@ For information about what will be exported for each instance, refer to the `mas
 ## Usage
 
 ```bash
-mass environment export <project-slug>
+mass environment export <project-slug>-<environment-slug>
 ```
 
 ## Examples
 
 ```bash
-# Export the "prod" environment in the "web" project
+# Export the "prod" environment in the "web" project into web/prod
 mass environment export web-prod
 ```

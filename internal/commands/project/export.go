@@ -28,7 +28,7 @@ func RunExport(ctx context.Context, mdClient *massdriver.Client, projectIDOrSlug
 
 	for i := range proj.Environments {
 		env := &proj.Environments[i]
-		if exportErr := environment.ExportEnvironment(ctx, mdClient, env, proj.ID); exportErr != nil {
+		if exportErr := environment.ExportEnvironment(ctx, mdClient, env, "."); exportErr != nil {
 			return fmt.Errorf("failed to export environment %s: %w", env.ID, exportErr)
 		}
 	}

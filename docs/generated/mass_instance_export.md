@@ -14,15 +14,17 @@ Export instances
 
 Exports an instance to the local filesystem. This is useful for backups and migrations.
 
-Data will be exported into a directory, named via the instance slug:
+Data is exported under the current directory as `<project>/<environment>/<component>`. For example, `web-prod-app` is written to `web/prod/app`. Project and environment exports use the same layout, so exports from any of the three commands combine into one tree.
 
 ```bash
-instance
-├── artifact_<name>.json
-├── bundle
-│   ├── <data...>
-├── params.json
-├── <path>.tfstate.json
+web
+└── prod
+    └── app
+        ├── artifact_<name>.json
+        ├── bundle
+        │   ├── <data...>
+        ├── params.json
+        ├── <path>.tfstate.json
 ```
 
 The data which will be exported for each instance includes:
@@ -42,7 +44,7 @@ mass instance export <project-slug>-<environment-slug>-<instance-slug>
 ## Examples
 
 ```bash
-# Export the "app" instance in the "prod" environment of the "web" project
+# Export the "app" instance in the "prod" environment of the "web" project into web/prod/app
 mass instance export web-prod-app
 ```
 

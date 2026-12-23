@@ -120,25 +120,25 @@ func TestExportInstance(t *testing.T) {
 			},
 			baseDir: "/tmp/export",
 			setupMocks: func(mfs *MockFileSystem, mbf *MockBundleFetcher, mrl *MockResourceLister, mre *MockResourceExporter, msf *MockStateFetcher) {
-				mfs.On("MkdirAll", "/tmp/export/db", os.FileMode(0755)).Return(nil)
-				mfs.On("WriteFile", "/tmp/export/db/params.json", mock.Anything, os.FileMode(0644)).Return(nil)
+				mfs.On("MkdirAll", "/tmp/export/ecomm/prod/db", os.FileMode(0755)).Return(nil)
+				mfs.On("WriteFile", "/tmp/export/ecomm/prod/db/params.json", mock.Anything, os.FileMode(0644)).Return(nil)
 
-				mbf.On("FetchBundle", mock.Anything, "test-bundle", "1.2.3", "/tmp/export/db").Return(nil)
+				mbf.On("FetchBundle", mock.Anything, "test-bundle", "1.2.3", "/tmp/export/ecomm/prod/db").Return(nil)
 
 				mrl.On("ListInstanceResources", mock.Anything, "ecomm-prod-db").Return([]types.Resource{
 					{ID: "resource-1", Name: "test-resource", Field: "output"},
 				}, nil)
 				mre.On("ExportResource", mock.Anything, "resource-1", "json").Return(`{"data": "test"}`, nil)
-				mfs.On("WriteFile", "/tmp/export/db/artifact_output.json", mock.Anything, os.FileMode(0644)).Return(nil)
+				mfs.On("WriteFile", "/tmp/export/ecomm/prod/db/artifact_output.json", mock.Anything, os.FileMode(0644)).Return(nil)
 
 				msf.On("FetchState", mock.Anything, "https://api.example.com/state/ecomm-prod-db/src").Return(map[string]any{"version": "1.0"}, nil)
-				mfs.On("WriteFile", "/tmp/export/db/src.tfstate.json", mock.Anything, os.FileMode(0644)).Return(nil)
+				mfs.On("WriteFile", "/tmp/export/ecomm/prod/db/src.tfstate.json", mock.Anything, os.FileMode(0644)).Return(nil)
 			},
-			expectedDirs: []string{"/tmp/export/db"},
+			expectedDirs: []string{"/tmp/export/ecomm/prod/db"},
 			expectedFiles: []string{
-				"/tmp/export/db/params.json",
-				"/tmp/export/db/artifact_output.json",
-				"/tmp/export/db/src.tfstate.json",
+				"/tmp/export/ecomm/prod/db/params.json",
+				"/tmp/export/ecomm/prod/db/artifact_output.json",
+				"/tmp/export/ecomm/prod/db/src.tfstate.json",
 			},
 			wantErr: false,
 		},
@@ -159,18 +159,18 @@ func TestExportInstance(t *testing.T) {
 			},
 			baseDir: "/tmp/export",
 			setupMocks: func(mfs *MockFileSystem, mbf *MockBundleFetcher, mrl *MockResourceLister, mre *MockResourceExporter, msf *MockStateFetcher) {
-				mfs.On("MkdirAll", "/tmp/export/cache", os.FileMode(0755)).Return(nil)
-				mfs.On("WriteFile", "/tmp/export/cache/params.json", mock.Anything, os.FileMode(0644)).Return(nil)
+				mfs.On("MkdirAll", "/tmp/export/ecomm/prod/cache", os.FileMode(0755)).Return(nil)
+				mfs.On("WriteFile", "/tmp/export/ecomm/prod/cache/params.json", mock.Anything, os.FileMode(0644)).Return(nil)
 
-				mbf.On("FetchBundle", mock.Anything, "cache-bundle", "0.1.0", "/tmp/export/cache").Return(nil)
+				mbf.On("FetchBundle", mock.Anything, "cache-bundle", "0.1.0", "/tmp/export/ecomm/prod/cache").Return(nil)
 
 				mrl.On("ListInstanceResources", mock.Anything, "ecomm-prod-cache").Return([]types.Resource{}, nil)
 
 				msf.On("FetchState", mock.Anything, "https://api.example.com/state/ecomm-prod-cache/src").Return(nil, instance.ErrNoState)
 			},
-			expectedDirs: []string{"/tmp/export/cache"},
+			expectedDirs: []string{"/tmp/export/ecomm/prod/cache"},
 			expectedFiles: []string{
-				"/tmp/export/cache/params.json",
+				"/tmp/export/ecomm/prod/cache/params.json",
 			},
 			wantErr: false,
 		},
@@ -188,6 +188,21 @@ func TestExportInstance(t *testing.T) {
 			expectedDirs:  []string{},
 			expectedFiles: []string{},
 			wantErr:       false,
+		},
+		{
+			name: "validation error for an ID without three parts",
+			instance: &types.Instance{
+				ID:              "ecomm-db",
+				Status:          "PROVISIONED",
+				DeployedVersion: "1.2.3",
+				Bundle:          &types.Bundle{Name: "test-bundle"},
+			},
+			baseDir: "/tmp/export",
+			setupMocks: func(mfs *MockFileSystem, mbf *MockBundleFetcher, mrl *MockResourceLister, mre *MockResourceExporter, msf *MockStateFetcher) {
+			},
+			expectedDirs:  []string{},
+			expectedFiles: []string{},
+			wantErr:       true,
 		},
 		{
 			name:     "validation error for invalid instance",
@@ -296,9 +311,9 @@ func TestExportInstance_BundleVersion(t *testing.T) {
 			}
 
 			mockFS := &MockFileSystem{}
-			mockFS.On("MkdirAll", "/tmp/export/db", os.FileMode(0755)).Return(nil)
+			mockFS.On("MkdirAll", "/tmp/export/ecomm/prod/db", os.FileMode(0755)).Return(nil)
 			mockBundleFetcher := &MockBundleFetcher{}
-			mockBundleFetcher.On("FetchBundle", mock.Anything, "aws-rds-postgres", tt.wantVersion, "/tmp/export/db").Return(nil)
+			mockBundleFetcher.On("FetchBundle", mock.Anything, "aws-rds-postgres", tt.wantVersion, "/tmp/export/ecomm/prod/db").Return(nil)
 			mockResourceLister := &MockResourceLister{}
 			mockResourceLister.On("ListInstanceResources", mock.Anything, "ecomm-prod-db").Return([]types.Resource{}, nil)
 
