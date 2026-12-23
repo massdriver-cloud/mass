@@ -608,7 +608,7 @@ func runEnvironmentFork(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	if validateErr := environment.ValidateForkID(parentID, newLocalID); validateErr != nil {
+	if validateErr := environment.ValidateForkID(newLocalID); validateErr != nil {
 		return validateErr
 	}
 
