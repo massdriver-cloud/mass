@@ -1,4 +1,4 @@
-package customattribute_test
+package organization_test
 
 import (
 	"bytes"
@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/massdriver-cloud/mass/internal/commands/customattribute"
+	"github.com/massdriver-cloud/mass/internal/commands/organization"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/organizations"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/types"
 )
@@ -62,7 +62,7 @@ var existing = []types.CustomAttribute{
 	{ID: "id-owner", Key: "owner", Scope: "ENVIRONMENT", Values: []string{"alice"}},
 }
 
-func TestRunList(t *testing.T) {
+func TestRunAttributeList(t *testing.T) {
 	tests := []struct {
 		name    string
 		api     *fakeAPI
@@ -78,7 +78,7 @@ func TestRunList(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var out bytes.Buffer
-			err := customattribute.RunList(t.Context(), tt.api, tt.output, &out)
+			err := organization.RunAttributeList(t.Context(), tt.api, tt.output, &out)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %t", err, tt.wantErr)
 			}
@@ -91,7 +91,7 @@ func TestRunList(t *testing.T) {
 	}
 }
 
-func TestRunCreate(t *testing.T) {
+func TestRunAttributeCreate(t *testing.T) {
 	tests := []struct {
 		name      string
 		scope     string
@@ -109,7 +109,7 @@ func TestRunCreate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			api := &fakeAPI{createErr: tt.createErr}
 			var out bytes.Buffer
-			err := customattribute.RunCreate(t.Context(), api, "team", tt.scope, []string{"ops", "web"}, tt.required, &out)
+			err := organization.RunAttributeCreate(t.Context(), api, "team", tt.scope, []string{"ops", "web"}, tt.required, &out)
 			if tt.wantErr != "" {
 				if err == nil || err.Error() != tt.wantErr {
 					t.Fatalf("got error %v, want %q", err, tt.wantErr)
@@ -131,7 +131,7 @@ func TestRunCreate(t *testing.T) {
 	}
 }
 
-func TestRunUpdate(t *testing.T) {
+func TestRunAttributeUpdate(t *testing.T) {
 	yes := true
 	tests := []struct {
 		name     string
@@ -142,13 +142,13 @@ func TestRunUpdate(t *testing.T) {
 	}{
 		{name: "by key", key: "team", wantID: "id-team"},
 		{name: "key is case-insensitive", key: "TEAM", required: &yes, wantID: "id-team"},
-		{name: "unknown key", key: "cost", wantErr: `no custom attribute with key "cost"; see mass custom-attribute list`},
+		{name: "unknown key", key: "cost", wantErr: `no custom attribute with key "cost"; see mass organization attribute list`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			api := &fakeAPI{attrs: existing}
 			var out bytes.Buffer
-			err := customattribute.RunUpdate(t.Context(), api, tt.key, []string{"ops"}, tt.required, &out)
+			err := organization.RunAttributeUpdate(t.Context(), api, tt.key, []string{"ops"}, tt.required, &out)
 			if tt.wantErr != "" {
 				if err == nil || err.Error() != tt.wantErr {
 					t.Fatalf("got error %v, want %q", err, tt.wantErr)
@@ -168,7 +168,7 @@ func TestRunUpdate(t *testing.T) {
 	}
 }
 
-func TestRunDelete(t *testing.T) {
+func TestRunAttributeDelete(t *testing.T) {
 	tests := []struct {
 		name    string
 		key     string
@@ -182,13 +182,13 @@ func TestRunDelete(t *testing.T) {
 		{name: "forced", key: "owner", force: true, wantID: "id-owner", wantOut: "deleted"},
 		{name: "wrong answer", key: "owner", input: "yes\n", wantOut: "Deletion cancelled."},
 		{name: "no input", key: "owner", wantErr: "no confirmation given; set --force to delete without one"},
-		{name: "unknown key", key: "cost", force: true, wantErr: `no custom attribute with key "cost"; see mass custom-attribute list`},
+		{name: "unknown key", key: "cost", force: true, wantErr: `no custom attribute with key "cost"; see mass organization attribute list`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			api := &fakeAPI{attrs: existing}
 			var out bytes.Buffer
-			err := customattribute.RunDelete(t.Context(), api, tt.key, tt.force, strings.NewReader(tt.input), &out)
+			err := organization.RunAttributeDelete(t.Context(), api, tt.key, tt.force, strings.NewReader(tt.input), &out)
 			if tt.wantErr != "" {
 				if err == nil || err.Error() != tt.wantErr {
 					t.Fatalf("got error %v, want %q", err, tt.wantErr)

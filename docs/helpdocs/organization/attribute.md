@@ -13,4 +13,4 @@ Managing custom attributes requires the `organization:manageCustomAttributes` ac
 - `update`: replace an attribute's allowed values
 - `delete`: delete an attribute
 
-See `mass custom-attribute <subcommand> --help` for details.
+See `mass organization attribute <subcommand> --help` for details.

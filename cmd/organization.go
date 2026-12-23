@@ -7,37 +7,48 @@ import (
 	"strings"
 
 	"github.com/massdriver-cloud/mass/docs/helpdocs"
-	"github.com/massdriver-cloud/mass/internal/commands/customattribute"
+	"github.com/massdriver-cloud/mass/internal/commands/organization"
 	"github.com/spf13/cobra"
 )
 
-// NewCmdCustomAttribute returns the `mass custom-attribute` command.
-func NewCmdCustomAttribute() *cobra.Command {
+// NewCmdOrganization returns the `mass organization` command.
+func NewCmdOrganization() *cobra.Command {
 	c := &cobra.Command{
-		Use:     "custom-attribute",
-		Aliases: []string{"custom-attributes"},
+		Use:     "organization",
+		Aliases: []string{"org"},
+		Short:   "Organization settings",
+		Long:    helpdocs.MustRender("organization"),
+	}
+	c.AddCommand(newOrganizationAttributeCmd())
+	return c
+}
+
+func newOrganizationAttributeCmd() *cobra.Command {
+	c := &cobra.Command{
+		Use:     "attribute",
+		Aliases: []string{"attributes", "attr"},
 		Short:   "Declare the custom attributes your organization uses",
-		Long:    helpdocs.MustRender("custom-attribute"),
+		Long:    helpdocs.MustRender("organization/attribute"),
 	}
 
 	listCmd := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
 		Short:   "List custom attributes",
-		Long:    helpdocs.MustRender("custom-attribute/list"),
+		Long:    helpdocs.MustRender("organization/attribute-list"),
 		Args:    cobra.NoArgs,
-		RunE:    runCustomAttributeList,
+		RunE:    runOrganizationAttributeList,
 	}
 	listCmd.Flags().StringP("output", "o", "table", "Output format (table, json)")
 
 	createCmd := &cobra.Command{
 		Use:   "create <key>",
 		Short: "Declare a custom attribute",
-		Long:  helpdocs.MustRender("custom-attribute/create"),
+		Long:  helpdocs.MustRender("organization/attribute-create"),
 		Args:  cobra.ExactArgs(1),
-		RunE:  runCustomAttributeCreate,
+		RunE:  runOrganizationAttributeCreate,
 	}
-	createCmd.Flags().StringP("scope", "s", "", "Where the attribute is set ("+strings.Join(customattribute.Scopes, ", ")+")")
+	createCmd.Flags().StringP("scope", "s", "", "Where the attribute is set ("+strings.Join(organization.AttributeScopes, ", ")+")")
 	createCmd.Flags().StringSliceP("values", "v", nil, "Allowed values, comma-separated or repeated")
 	createCmd.Flags().Bool("required", false, "Require the attribute when a resource is created at its scope")
 	_ = createCmd.MarkFlagRequired("scope")
@@ -46,9 +57,9 @@ func NewCmdCustomAttribute() *cobra.Command {
 	updateCmd := &cobra.Command{
 		Use:   "update <key>",
 		Short: "Replace a custom attribute's allowed values",
-		Long:  helpdocs.MustRender("custom-attribute/update"),
+		Long:  helpdocs.MustRender("organization/attribute-update"),
 		Args:  cobra.ExactArgs(1),
-		RunE:  runCustomAttributeUpdate,
+		RunE:  runOrganizationAttributeUpdate,
 	}
 	updateCmd.Flags().StringSliceP("values", "v", nil, "Allowed values, replacing the current set")
 	updateCmd.Flags().Bool("required", false, "Require the attribute when a resource is created at its scope")
@@ -58,9 +69,9 @@ func NewCmdCustomAttribute() *cobra.Command {
 		Use:     "delete <key>",
 		Aliases: []string{"rm"},
 		Short:   "Delete a custom attribute",
-		Long:    helpdocs.MustRender("custom-attribute/delete"),
+		Long:    helpdocs.MustRender("organization/attribute-delete"),
 		Args:    cobra.ExactArgs(1),
-		RunE:    runCustomAttributeDelete,
+		RunE:    runOrganizationAttributeDelete,
 	}
 	deleteCmd.Flags().BoolP("force", "f", false, "Skip confirmation prompt")
 
@@ -68,28 +79,28 @@ func NewCmdCustomAttribute() *cobra.Command {
 	return c
 }
 
-func newCustomAttributeAPI(cmd *cobra.Command) (customattribute.API, error) {
+func newAttributeAPI(cmd *cobra.Command) (organization.AttributeAPI, error) {
 	cmd.SilenceUsage = true
 	mdClient, err := newMassdriverClient(cmd)
 	if err != nil {
 		return nil, fmt.Errorf("error initializing massdriver client: %w", err)
 	}
-	return customattribute.NewAPI(mdClient), nil
+	return organization.NewAttributeAPI(mdClient), nil
 }
 
-func runCustomAttributeList(cmd *cobra.Command, _ []string) error {
+func runOrganizationAttributeList(cmd *cobra.Command, _ []string) error {
 	output, err := cmd.Flags().GetString("output")
 	if err != nil {
 		return err
 	}
-	api, err := newCustomAttributeAPI(cmd)
+	api, err := newAttributeAPI(cmd)
 	if err != nil {
 		return err
 	}
-	return customattribute.RunList(context.Background(), api, output, os.Stdout)
+	return organization.RunAttributeList(context.Background(), api, output, os.Stdout)
 }
 
-func runCustomAttributeCreate(cmd *cobra.Command, args []string) error {
+func runOrganizationAttributeCreate(cmd *cobra.Command, args []string) error {
 	scope, err := cmd.Flags().GetString("scope")
 	if err != nil {
 		return err
@@ -102,14 +113,14 @@ func runCustomAttributeCreate(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	api, err := newCustomAttributeAPI(cmd)
+	api, err := newAttributeAPI(cmd)
 	if err != nil {
 		return err
 	}
-	return customattribute.RunCreate(context.Background(), api, args[0], scope, values, required, os.Stdout)
+	return organization.RunAttributeCreate(context.Background(), api, args[0], scope, values, required, os.Stdout)
 }
 
-func runCustomAttributeUpdate(cmd *cobra.Command, args []string) error {
+func runOrganizationAttributeUpdate(cmd *cobra.Command, args []string) error {
 	values, err := cmd.Flags().GetStringSlice("values")
 	if err != nil {
 		return err
@@ -122,21 +133,21 @@ func runCustomAttributeUpdate(cmd *cobra.Command, args []string) error {
 		}
 		required = &r
 	}
-	api, err := newCustomAttributeAPI(cmd)
+	api, err := newAttributeAPI(cmd)
 	if err != nil {
 		return err
 	}
-	return customattribute.RunUpdate(context.Background(), api, args[0], values, required, os.Stdout)
+	return organization.RunAttributeUpdate(context.Background(), api, args[0], values, required, os.Stdout)
 }
 
-func runCustomAttributeDelete(cmd *cobra.Command, args []string) error {
+func runOrganizationAttributeDelete(cmd *cobra.Command, args []string) error {
 	force, err := cmd.Flags().GetBool("force")
 	if err != nil {
 		return err
 	}
-	api, err := newCustomAttributeAPI(cmd)
+	api, err := newAttributeAPI(cmd)
 	if err != nil {
 		return err
 	}
-	return customattribute.RunDelete(context.Background(), api, args[0], force, os.Stdin, os.Stdout)
+	return organization.RunAttributeDelete(context.Background(), api, args[0], force, os.Stdin, os.Stdout)
 }

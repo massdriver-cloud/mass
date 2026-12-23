@@ -7,6 +7,6 @@ Adding a value is always accepted. Removing one is refused while a policy or gra
 ## Examples
 
 ```bash
-mass custom-attribute update team --values ops,web,data,ml
-mass custom-attribute update team --values ops,web --required=false
+mass organization attribute update team --values ops,web,data,ml
+mass organization attribute update team --values ops,web --required=false
 ```

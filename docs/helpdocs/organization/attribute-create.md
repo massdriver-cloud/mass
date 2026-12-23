@@ -8,8 +8,8 @@ A key is 1 to 64 letters, digits and underscores, starting with a letter or unde
 
 ```bash
 # Tag each environment as a sandbox or not
-mass custom-attribute create sandbox --scope environment --values true,false
+mass organization attribute create sandbox --scope environment --values true,false
 
 # Require an owning team on every new project
-mass custom-attribute create team --scope project --values ops,web,data --required
+mass organization attribute create team --scope project --values ops,web,data --required
 ```

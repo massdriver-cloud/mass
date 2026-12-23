@@ -1,10 +1,10 @@
 ---
-id: mass_custom-attribute_delete.md
-slug: /cli/commands/mass_custom-attribute_delete
-title: Mass Custom-Attribute Delete
-sidebar_label: Mass Custom-Attribute Delete
+id: mass_organization_attribute_delete.md
+slug: /cli/commands/mass_organization_attribute_delete
+title: Mass Organization Attribute Delete
+sidebar_label: Mass Organization Attribute Delete
 ---
-## mass custom-attribute delete
+## mass organization attribute delete
 
 Delete a custom attribute
 
@@ -19,12 +19,12 @@ Asks you to type the key unless `--force` is set.
 ## Examples
 
 ```bash
-mass custom-attribute delete sandbox
+mass organization attribute delete sandbox
 ```
 
 
 ```
-mass custom-attribute delete <key> [flags]
+mass organization attribute delete <key> [flags]
 ```
 
 ### Options
@@ -42,4 +42,4 @@ mass custom-attribute delete <key> [flags]
 
 ### SEE ALSO
 
-* [mass custom-attribute](/cli/commands/mass_custom-attribute)	 - Declare the custom attributes your organization uses
+* [mass organization attribute](/cli/commands/mass_organization_attribute)	 - Declare the custom attributes your organization uses

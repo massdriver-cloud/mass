@@ -1,10 +1,10 @@
 ---
-id: mass_custom-attribute.md
-slug: /cli/commands/mass_custom-attribute
-title: Mass Custom-Attribute
-sidebar_label: Mass Custom-Attribute
+id: mass_organization_attribute.md
+slug: /cli/commands/mass_organization_attribute
+title: Mass Organization Attribute
+sidebar_label: Mass Organization Attribute
 ---
-## mass custom-attribute
+## mass organization attribute
 
 Declare the custom attributes your organization uses
 
@@ -25,13 +25,13 @@ Managing custom attributes requires the `organization:manageCustomAttributes` ac
 - `update`: replace an attribute's allowed values
 - `delete`: delete an attribute
 
-See `mass custom-attribute <subcommand> --help` for details.
+See `mass organization attribute <subcommand> --help` for details.
 
 
 ### Options
 
 ```
-  -h, --help   help for custom-attribute
+  -h, --help   help for attribute
 ```
 
 ### Options inherited from parent commands
@@ -42,8 +42,8 @@ See `mass custom-attribute <subcommand> --help` for details.
 
 ### SEE ALSO
 
-* [mass](/cli/commands/mass)	 - Massdriver Cloud CLI
-* [mass custom-attribute create](/cli/commands/mass_custom-attribute_create)	 - Declare a custom attribute
-* [mass custom-attribute delete](/cli/commands/mass_custom-attribute_delete)	 - Delete a custom attribute
-* [mass custom-attribute list](/cli/commands/mass_custom-attribute_list)	 - List custom attributes
-* [mass custom-attribute update](/cli/commands/mass_custom-attribute_update)	 - Replace a custom attribute's allowed values
+* [mass organization](/cli/commands/mass_organization)	 - Organization settings
+* [mass organization attribute create](/cli/commands/mass_organization_attribute_create)	 - Declare a custom attribute
+* [mass organization attribute delete](/cli/commands/mass_organization_attribute_delete)	 - Delete a custom attribute
+* [mass organization attribute list](/cli/commands/mass_organization_attribute_list)	 - List custom attributes
+* [mass organization attribute update](/cli/commands/mass_organization_attribute_update)	 - Replace a custom attribute's allowed values

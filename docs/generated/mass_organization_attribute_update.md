@@ -1,10 +1,10 @@
 ---
-id: mass_custom-attribute_update.md
-slug: /cli/commands/mass_custom-attribute_update
-title: Mass Custom-Attribute Update
-sidebar_label: Mass Custom-Attribute Update
+id: mass_organization_attribute_update.md
+slug: /cli/commands/mass_organization_attribute_update
+title: Mass Organization Attribute Update
+sidebar_label: Mass Organization Attribute Update
 ---
-## mass custom-attribute update
+## mass organization attribute update
 
 Replace a custom attribute's allowed values
 
@@ -19,13 +19,13 @@ Adding a value is always accepted. Removing one is refused while a policy or gra
 ## Examples
 
 ```bash
-mass custom-attribute update team --values ops,web,data,ml
-mass custom-attribute update team --values ops,web --required=false
+mass organization attribute update team --values ops,web,data,ml
+mass organization attribute update team --values ops,web --required=false
 ```
 
 
 ```
-mass custom-attribute update <key> [flags]
+mass organization attribute update <key> [flags]
 ```
 
 ### Options
@@ -44,4 +44,4 @@ mass custom-attribute update <key> [flags]
 
 ### SEE ALSO
 
-* [mass custom-attribute](/cli/commands/mass_custom-attribute)	 - Declare the custom attributes your organization uses
+* [mass organization attribute](/cli/commands/mass_organization_attribute)	 - Declare the custom attributes your organization uses

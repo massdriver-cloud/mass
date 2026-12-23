@@ -39,13 +39,13 @@ Configure and deploying infrastructure and applications.
 * [mass completion](/cli/commands/mass_completion)	 - Generate the autocompletion script for the specified shell
 * [mass component](/cli/commands/mass_component)	 - Manage components in a project's blueprint
 * [mass config](/cli/commands/mass_config)	 - Manage CLI configuration profiles
-* [mass custom-attribute](/cli/commands/mass_custom-attribute)	 - Declare the custom attributes your organization uses
 * [mass dashboard](/cli/commands/mass_dashboard)	 - Watch your environments, alarms, and runtimes live
 * [mass deployment](/cli/commands/mass_deployment)	 - Manage deployments
 * [mass docs](/cli/commands/mass_docs)	 - Gen docs
 * [mass environment](/cli/commands/mass_environment)	 - Environment management
 * [mass event](/cli/commands/mass_event)	 - Events, event types, and event destinations
 * [mass instance](/cli/commands/mass_instance)	 - Manage instances of IaC deployed in environments.
+* [mass organization](/cli/commands/mass_organization)	 - Organization settings
 * [mass project](/cli/commands/mass_project)	 - Project management
 * [mass repository](/cli/commands/mass_repository)	 - Manage OCI repositories (bundles and resource types)
 * [mass resource](/cli/commands/mass_resource)	 - Manage resources

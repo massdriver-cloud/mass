@@ -7,5 +7,5 @@ Asks you to type the key unless `--force` is set.
 ## Examples
 
 ```bash
-mass custom-attribute delete sandbox
+mass organization attribute delete sandbox
 ```

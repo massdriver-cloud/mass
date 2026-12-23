@@ -1,10 +1,10 @@
 ---
-id: mass_custom-attribute_list.md
-slug: /cli/commands/mass_custom-attribute_list
-title: Mass Custom-Attribute List
-sidebar_label: Mass Custom-Attribute List
+id: mass_organization_attribute_list.md
+slug: /cli/commands/mass_organization_attribute_list
+title: Mass Organization Attribute List
+sidebar_label: Mass Organization Attribute List
 ---
-## mass custom-attribute list
+## mass organization attribute list
 
 List custom attributes
 
@@ -17,13 +17,13 @@ Lists the custom attributes declared in your organization, with their scope, whe
 ## Examples
 
 ```bash
-mass custom-attribute list
-mass custom-attribute list -o json
+mass organization attribute list
+mass organization attribute list -o json
 ```
 
 
 ```
-mass custom-attribute list [flags]
+mass organization attribute list [flags]
 ```
 
 ### Options
@@ -41,4 +41,4 @@ mass custom-attribute list [flags]
 
 ### SEE ALSO
 
-* [mass custom-attribute](/cli/commands/mass_custom-attribute)	 - Declare the custom attributes your organization uses
+* [mass organization attribute](/cli/commands/mass_organization_attribute)	 - Declare the custom attributes your organization uses

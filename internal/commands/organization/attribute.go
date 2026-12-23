@@ -1,5 +1,5 @@
-// Package customattribute holds the logic behind `mass custom-attribute`.
-package customattribute
+// Package organization holds the logic behind `mass organization`.
+package organization
 
 import (
 	"bufio"
@@ -18,22 +18,22 @@ import (
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver/platform/types"
 )
 
-// API is the narrow SDK surface the custom attribute commands use.
-type API interface {
+// AttributeAPI is the narrow SDK surface the attribute commands use.
+type AttributeAPI interface {
 	IterCustomAttributes(ctx context.Context, input organizations.ListCustomAttributesInput) iter.Seq2[types.CustomAttribute, error]
 	CreateCustomAttribute(ctx context.Context, input organizations.CreateCustomAttributeInput) (*types.CustomAttribute, error)
 	UpdateCustomAttribute(ctx context.Context, id string, input organizations.UpdateCustomAttributeInput) (*types.CustomAttribute, error)
 	DeleteCustomAttribute(ctx context.Context, id string) (*types.CustomAttribute, error)
 }
 
-// NewAPI returns the production [API] backed by the SDK client.
-func NewAPI(c *massdriver.Client) API { return c.Organizations }
+// NewAttributeAPI returns the production [AttributeAPI] backed by the SDK client.
+func NewAttributeAPI(c *massdriver.Client) AttributeAPI { return c.Organizations }
 
-// Scopes are the values --scope accepts.
-var Scopes = []string{"project", "environment", "component", "repo"}
+// AttributeScopes are the values --scope accepts.
+var AttributeScopes = []string{"project", "environment", "component", "repo"}
 
-// RunList writes every custom attribute as a table or, with output "json", as JSON.
-func RunList(ctx context.Context, api API, output string, out io.Writer) error {
+// RunAttributeList writes every custom attribute as a table or, with output "json", as JSON.
+func RunAttributeList(ctx context.Context, api AttributeAPI, output string, out io.Writer) error {
 	attrs, err := types.Collect(api.IterCustomAttributes(ctx, organizations.ListCustomAttributesInput{}))
 	if err != nil {
 		return err
@@ -58,8 +58,8 @@ func RunList(ctx context.Context, api API, output string, out io.Writer) error {
 	}
 }
 
-// RunCreate declares a custom attribute.
-func RunCreate(ctx context.Context, api API, key, scope string, values []string, required bool, out io.Writer) error {
+// RunAttributeCreate declares a custom attribute.
+func RunAttributeCreate(ctx context.Context, api AttributeAPI, key, scope string, values []string, required bool, out io.Writer) error {
 	sdkScope, err := parseScope(scope)
 	if err != nil {
 		return err
@@ -77,9 +77,9 @@ func RunCreate(ctx context.Context, api API, key, scope string, values []string,
 	return nil
 }
 
-// RunUpdate replaces an attribute's values and, when required is non-nil,
+// RunAttributeUpdate replaces an attribute's values and, when required is non-nil,
 // whether it is required.
-func RunUpdate(ctx context.Context, api API, key string, values []string, required *bool, out io.Writer) error {
+func RunAttributeUpdate(ctx context.Context, api AttributeAPI, key string, values []string, required *bool, out io.Writer) error {
 	existing, err := find(ctx, api, key)
 	if err != nil {
 		return err
@@ -95,8 +95,8 @@ func RunUpdate(ctx context.Context, api API, key string, values []string, requir
 	return nil
 }
 
-// RunDelete deletes an attribute after the user types its key, unless force is set.
-func RunDelete(ctx context.Context, api API, key string, force bool, in io.Reader, out io.Writer) error {
+// RunAttributeDelete deletes an attribute after the user types its key, unless force is set.
+func RunAttributeDelete(ctx context.Context, api AttributeAPI, key string, force bool, in io.Reader, out io.Writer) error {
 	existing, err := find(ctx, api, key)
 	if err != nil {
 		return err
@@ -119,7 +119,7 @@ func RunDelete(ctx context.Context, api API, key string, force bool, in io.Reade
 	return nil
 }
 
-func find(ctx context.Context, api API, key string) (*types.CustomAttribute, error) {
+func find(ctx context.Context, api AttributeAPI, key string) (*types.CustomAttribute, error) {
 	// Update and delete take the attribute's UUID, and the server treats keys
 	// case-insensitively, so look the key up the same way.
 	for attr, err := range api.IterCustomAttributes(ctx, organizations.ListCustomAttributesInput{}) {
@@ -130,14 +130,14 @@ func find(ctx context.Context, api API, key string) (*types.CustomAttribute, err
 			return &attr, nil
 		}
 	}
-	return nil, fmt.Errorf("no custom attribute with key %q; see mass custom-attribute list", key)
+	return nil, fmt.Errorf("no custom attribute with key %q; see mass organization attribute list", key)
 }
 
 func parseScope(scope string) (organizations.AttributeScope, error) {
-	for _, s := range Scopes {
+	for _, s := range AttributeScopes {
 		if strings.EqualFold(scope, s) {
 			return organizations.AttributeScope(strings.ToUpper(s)), nil
 		}
 	}
-	return "", fmt.Errorf("scope %q must be one of %s", scope, strings.Join(Scopes, ", "))
+	return "", fmt.Errorf("scope %q must be one of %s", scope, strings.Join(AttributeScopes, ", "))
 }

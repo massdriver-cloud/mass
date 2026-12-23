@@ -1,10 +1,10 @@
 ---
-id: mass_custom-attribute_create.md
-slug: /cli/commands/mass_custom-attribute_create
-title: Mass Custom-Attribute Create
-sidebar_label: Mass Custom-Attribute Create
+id: mass_organization_attribute_create.md
+slug: /cli/commands/mass_organization_attribute_create
+title: Mass Organization Attribute Create
+sidebar_label: Mass Organization Attribute Create
 ---
-## mass custom-attribute create
+## mass organization attribute create
 
 Declare a custom attribute
 
@@ -20,15 +20,15 @@ A key is 1 to 64 letters, digits and underscores, starting with a letter or unde
 
 ```bash
 # Tag each environment as a sandbox or not
-mass custom-attribute create sandbox --scope environment --values true,false
+mass organization attribute create sandbox --scope environment --values true,false
 
 # Require an owning team on every new project
-mass custom-attribute create team --scope project --values ops,web,data --required
+mass organization attribute create team --scope project --values ops,web,data --required
 ```
 
 
 ```
-mass custom-attribute create <key> [flags]
+mass organization attribute create <key> [flags]
 ```
 
 ### Options
@@ -48,4 +48,4 @@ mass custom-attribute create <key> [flags]
 
 ### SEE ALSO
 
-* [mass custom-attribute](/cli/commands/mass_custom-attribute)	 - Declare the custom attributes your organization uses
+* [mass organization attribute](/cli/commands/mass_organization_attribute)	 - Declare the custom attributes your organization uses

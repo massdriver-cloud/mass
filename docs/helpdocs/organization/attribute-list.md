@@ -5,6 +5,6 @@ Lists the custom attributes declared in your organization, with their scope, whe
 ## Examples
 
 ```bash
-mass custom-attribute list
-mass custom-attribute list -o json
+mass organization attribute list
+mass organization attribute list -o json
 ```
