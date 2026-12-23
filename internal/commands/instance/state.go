@@ -52,10 +52,10 @@ func RunStateBackend(ctx context.Context, api StateAPI, id, step, organizationID
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "export TF_HTTP_ADDRESS=%q\n", path.StateURL)
-	fmt.Fprintf(out, "export TF_HTTP_LOCK_ADDRESS=%q\n", path.StateURL)
-	fmt.Fprintf(out, "export TF_HTTP_UNLOCK_ADDRESS=%q\n", path.StateURL)
-	fmt.Fprintf(out, "export TF_HTTP_USERNAME=%q\n", organizationID)
+	fmt.Fprintf(out, "export TF_HTTP_ADDRESS=%s\n", shellQuote(path.StateURL))
+	fmt.Fprintf(out, "export TF_HTTP_LOCK_ADDRESS=%s\n", shellQuote(path.StateURL))
+	fmt.Fprintf(out, "export TF_HTTP_UNLOCK_ADDRESS=%s\n", shellQuote(path.StateURL))
+	fmt.Fprintf(out, "export TF_HTTP_USERNAME=%s\n", shellQuote(organizationID))
 	fmt.Fprintln(out, "# Set TF_HTTP_PASSWORD to a personal access token or service account secret.")
 	return nil
 }
@@ -90,19 +90,25 @@ func RunStateUnlock(ctx context.Context, api StateAPI, id, step string, force bo
 }
 
 func statePath(inst *types.Instance, step string) (types.InstanceStatePath, error) {
+	if len(inst.StatePaths) == 0 {
+		return types.InstanceStatePath{}, fmt.Errorf("instance %s has no state", inst.ID)
+	}
+	if step == "" && len(inst.StatePaths) == 1 {
+		return inst.StatePaths[0], nil
+	}
 	steps := make([]string, 0, len(inst.StatePaths))
 	for _, p := range inst.StatePaths {
-		if p.StepName == step || (step == "" && len(inst.StatePaths) == 1) {
+		if p.StepName == step {
 			return p, nil
 		}
 		steps = append(steps, p.StepName)
 	}
-	switch {
-	case len(steps) == 0:
-		return types.InstanceStatePath{}, fmt.Errorf("instance %s has no state", inst.ID)
-	case step == "":
+	if step == "" {
 		return types.InstanceStatePath{}, fmt.Errorf("instance %s has several steps; choose one with --step: %s", inst.ID, strings.Join(steps, ", "))
-	default:
-		return types.InstanceStatePath{}, fmt.Errorf("instance %s has no step %q; its steps are: %s", inst.ID, step, strings.Join(steps, ", "))
 	}
+	return types.InstanceStatePath{}, fmt.Errorf("instance %s has no step %q; its steps are: %s", inst.ID, step, strings.Join(steps, ", "))
+}
+
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
