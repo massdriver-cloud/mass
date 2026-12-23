@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"strings"
 
 	"github.com/massdriver-cloud/mass/internal/commands/instance"
 	"github.com/massdriver-cloud/massdriver-sdk-go/massdriver"
@@ -48,8 +47,10 @@ func ExportEnvironment(ctx context.Context, mdClient *massdriver.Client, env *ty
 		if getErr != nil {
 			return fmt.Errorf("failed to get instance %s: %w", slim[i].ID, getErr)
 		}
-		// Instance IDs are the environment ID, "-", then the component's short ID.
-		component := strings.TrimPrefix(full.ID, env.ID+"-")
+		component, dirErr := instance.ChildDir(env.ID, full.ID)
+		if dirErr != nil {
+			return fmt.Errorf("failed to export instance %s: %w", full.ID, dirErr)
+		}
 		if exportErr := instance.ExportInstance(ctx, mdClient, full, filepath.Join(directory, component)); exportErr != nil {
 			return fmt.Errorf("failed to export instance %s: %w", full.ID, exportErr)
 		}

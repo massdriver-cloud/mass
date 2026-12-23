@@ -293,6 +293,18 @@ func ExportInstanceWithConfig(ctx context.Context, config *ExportInstanceConfig,
 	return nil
 }
 
+// ChildDir returns the directory name for a child exported under its parent:
+// the child's ID without the parent's ID and the "-" that follows it. The API
+// returns only full IDs (web-prod-app), built by joining the parent's ID and
+// the child's short ID with "-".
+func ChildDir(parentID, id string) (string, error) {
+	short, ok := strings.CutPrefix(id, parentID+"-")
+	if !ok || short == "" {
+		return "", fmt.Errorf("ID %q is not under %q", id, parentID)
+	}
+	return short, nil
+}
+
 func validateInstanceExport(inst *types.Instance) error {
 	if inst == nil {
 		return errors.New("instance is nil")
