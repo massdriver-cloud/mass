@@ -113,6 +113,7 @@ func NewCmdInstance() *cobra.Command {
 	instanceCmd.AddCommand(newInstanceCopyCmd())
 	instanceCmd.AddCommand(newInstanceRollbackCmd())
 	instanceCmd.AddCommand(newInstanceRemoteReferenceCmd())
+	instanceCmd.AddCommand(newInstanceStateCmd())
 
 	return instanceCmd
 }
@@ -155,6 +156,86 @@ func newInstanceRemoteReferenceCmd() *cobra.Command {
 	c.AddCommand(setCmd)
 	c.AddCommand(removeCmd)
 	return c
+}
+
+func newInstanceStateCmd() *cobra.Command {
+	c := &cobra.Command{
+		Use:   "state",
+		Short: "Inspect and unlock an instance's OpenTofu/Terraform state",
+		Long:  helpdocs.MustRender("instance/state"),
+	}
+
+	listCmd := &cobra.Command{
+		Use:     "list <instance-id>",
+		Aliases: []string{"ls"},
+		Short:   "List each step's state URL",
+		Long:    helpdocs.MustRender("instance/state-list"),
+		Args:    cobra.ExactArgs(1),
+		RunE:    runInstanceStateList,
+	}
+
+	backendCmd := &cobra.Command{
+		Use:   "backend <instance-id>",
+		Short: "Print the http backend configuration for a step's state",
+		Long:  helpdocs.MustRender("instance/state-backend"),
+		Args:  cobra.ExactArgs(1),
+		RunE:  runInstanceStateBackend,
+	}
+	backendCmd.Flags().StringP("step", "s", "", "Step whose state to use (required when the instance has several steps)")
+
+	unlockCmd := &cobra.Command{
+		Use:   "unlock <instance-id>",
+		Short: "Force-unlock a step's state",
+		Long:  helpdocs.MustRender("instance/state-unlock"),
+		Args:  cobra.ExactArgs(1),
+		RunE:  runInstanceStateUnlock,
+	}
+	unlockCmd.Flags().StringP("step", "s", "", "Step whose state to unlock (required when the instance has several steps)")
+	unlockCmd.Flags().BoolP("force", "f", false, "Skip confirmation prompt")
+
+	c.AddCommand(listCmd)
+	c.AddCommand(backendCmd)
+	c.AddCommand(unlockCmd)
+	return c
+}
+
+func runInstanceStateList(cmd *cobra.Command, args []string) error {
+	cmd.SilenceUsage = true
+	mdClient, err := newMassdriverClient(cmd)
+	if err != nil {
+		return fmt.Errorf("error initializing massdriver client: %w", err)
+	}
+	return instance.RunStateList(context.Background(), instance.NewStateAPI(mdClient), args[0], os.Stdout)
+}
+
+func runInstanceStateBackend(cmd *cobra.Command, args []string) error {
+	step, err := cmd.Flags().GetString("step")
+	if err != nil {
+		return err
+	}
+	cmd.SilenceUsage = true
+	mdClient, err := newMassdriverClient(cmd)
+	if err != nil {
+		return fmt.Errorf("error initializing massdriver client: %w", err)
+	}
+	return instance.RunStateBackend(context.Background(), instance.NewStateAPI(mdClient), args[0], step, mdClient.Config().OrganizationID, os.Stdout)
+}
+
+func runInstanceStateUnlock(cmd *cobra.Command, args []string) error {
+	step, err := cmd.Flags().GetString("step")
+	if err != nil {
+		return err
+	}
+	force, err := cmd.Flags().GetBool("force")
+	if err != nil {
+		return err
+	}
+	cmd.SilenceUsage = true
+	mdClient, err := newMassdriverClient(cmd)
+	if err != nil {
+		return fmt.Errorf("error initializing massdriver client: %w", err)
+	}
+	return instance.RunStateUnlock(context.Background(), instance.NewStateAPI(mdClient), args[0], step, force, os.Stdin, os.Stdout)
 }
 
 func newInstanceDeployCmd() *cobra.Command {
