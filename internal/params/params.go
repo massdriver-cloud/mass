@@ -4,12 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"strings"
 
 	"github.com/massdriver-cloud/airlock/pkg/bicep"
 	"github.com/massdriver-cloud/airlock/pkg/helm"
 	"github.com/massdriver-cloud/airlock/pkg/opentofu"
 	"github.com/massdriver-cloud/airlock/pkg/result"
+	"github.com/massdriver-cloud/mass/internal/provisioners"
 	"sigs.k8s.io/yaml"
 )
 
@@ -17,23 +17,22 @@ import (
 // such as a custom provisioner.
 var ErrNoImporter = errors.New("no params importer for this provisioner")
 
-// GetFromPath imports a params schema from the IaC at paramsPath, read with
-// the importer for the given step provisioner. Provisioners are matched the
-// way provisioners.NewProvisioner matches them, so a custom provisioner whose
-// name contains opentofu, terraform, helm or bicep uses that importer; any
-// other returns [ErrNoImporter].
+// GetFromPath imports a params schema from the IaC at paramsPath, using the
+// importer for whichever provisioner [provisioners.NewProvisioner] picks for
+// the step's provisioner name. It returns [ErrNoImporter] when that is none,
+// such as for a custom provisioner.
 func GetFromPath(provisioner, paramsPath string) (string, error) {
 	if paramsPath == "" {
 		return "", nil
 	}
 
 	var importSchema func() result.SchemaResult
-	switch {
-	case strings.Contains(provisioner, "opentofu") || strings.Contains(provisioner, "terraform"):
+	switch provisioners.NewProvisioner(provisioner).(type) {
+	case *provisioners.OpentofuProvisioner:
 		importSchema = func() result.SchemaResult { return opentofu.TofuToSchema(paramsPath) }
-	case strings.Contains(provisioner, "helm"):
+	case *provisioners.HelmProvisioner:
 		importSchema = func() result.SchemaResult { return helm.HelmToSchema(filepath.Join(paramsPath, "values.yaml")) }
-	case strings.Contains(provisioner, "bicep"):
+	case *provisioners.BicepProvisioner:
 		importSchema = func() result.SchemaResult { return bicep.BicepToSchema(paramsPath) }
 	default:
 		return "", ErrNoImporter

@@ -10,6 +10,7 @@ import (
 
 	"github.com/AlecAivazis/survey/v2"
 	"github.com/manifoldco/promptui"
+	"github.com/massdriver-cloud/mass/internal/provisioners"
 	"github.com/massdriver-cloud/mass/internal/templates"
 )
 
@@ -237,8 +238,8 @@ func getOutputDir(t *templates.TemplateData) error {
 func getExistingParamsPath(provisioner string) (string, error) {
 	prompt := promptui.Prompt{}
 
-	switch {
-	case strings.Contains(provisioner, "opentofu") || strings.Contains(provisioner, "terraform"):
+	switch provisioners.NewProvisioner(provisioner).(type) {
+	case *provisioners.OpentofuProvisioner:
 		prompt.Label = "Path to an existing Terraform/OpenTofu module to generate a bundle from, leave blank to skip"
 		prompt.Validate = func(input string) error {
 			if input == "" {
@@ -260,7 +261,7 @@ func getExistingParamsPath(provisioner string) (string, error) {
 			}
 			return nil
 		}
-	case strings.Contains(provisioner, "helm"):
+	case *provisioners.HelmProvisioner:
 		prompt.Label = "Path to an existing Helm chart to generate a bundle from, leave blank to skip"
 		prompt.Validate = func(input string) error {
 			if input == "" {
@@ -281,7 +282,7 @@ func getExistingParamsPath(provisioner string) (string, error) {
 			}
 			return nil
 		}
-	case strings.Contains(provisioner, "bicep"):
+	case *provisioners.BicepProvisioner:
 		prompt.Label = "Path to an existing Bicep template file to generate a bundle from, leave blank to skip"
 		prompt.Validate = func(input string) error {
 			if input == "" {

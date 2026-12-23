@@ -9,6 +9,7 @@ import (
 
 	"github.com/massdriver-cloud/mass/internal/bundle"
 	"github.com/massdriver-cloud/mass/internal/params"
+	"github.com/massdriver-cloud/mass/internal/prettylogs"
 	"github.com/massdriver-cloud/mass/internal/provisioners"
 	"github.com/massdriver-cloud/mass/internal/templates"
 	yaml3 "gopkg.in/yaml.v3"
@@ -44,7 +45,7 @@ func importParams(data *templates.TemplateData) error {
 	}
 	data.ParamsSchema, err = params.GetFromPath(provisioner, data.ExistingParamsPath)
 	if errors.Is(err, params.ErrNoImporter) {
-		fmt.Fprintf(os.Stderr, "Warning: mass can't read params from code for provisioner %q, so the import was skipped and the template's params are kept. Edit params in massdriver.yaml to match your code.\n", provisioner)
+		fmt.Println(prettylogs.Orange(fmt.Sprintf("Warning: mass can't read params from code for provisioner %q, so the import was skipped and the template's params are kept. Edit params in massdriver.yaml to match your code.", provisioner)))
 		return nil
 	}
 	return err
