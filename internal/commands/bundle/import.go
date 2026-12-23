@@ -4,139 +4,119 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/manifoldco/promptui"
 	"github.com/massdriver-cloud/mass/internal/bundle"
+	"github.com/massdriver-cloud/mass/internal/prettylogs"
 	"github.com/massdriver-cloud/mass/internal/provisioners"
 	yaml3 "gopkg.in/yaml.v3"
 )
 
 // RunImport checks for missing IaC parameters and updates massdriver.yaml with any found.
-//
-//nolint:funlen,gocognit
 func RunImport(buildPath string, skipVerify bool) error {
 	fmt.Println("Checking IaC for missing parameters...")
 
-	mdYamlPath := filepath.Join(buildPath, "massdriver.yaml")
-	fileBytes, readErr := os.ReadFile(mdYamlPath)
-	if readErr != nil {
-		return readErr
+	b, err := bundle.Unmarshal(buildPath)
+	if err != nil {
+		return err
 	}
 
-	// unmarshaling into a yaml3.Node to maintain ordering, format and comments (for rewriting)
-	var node yaml3.Node
-	unmashalNodeErr := yaml3.Unmarshal(fileBytes, &node)
-	if unmashalNodeErr != nil {
-		return unmashalNodeErr
-	}
-	// unmarshaling into a bundle to access fields
-	b, unmarshalBundleErr := bundle.Unmarshal(buildPath)
-	if unmarshalBundleErr != nil {
-		return unmarshalBundleErr
-	}
-
-	missing := map[string]any{}
+	missingProps := map[string]any{}
+	missingRequired := []any{}
 	for _, step := range b.Steps {
-		prov := provisioners.NewProvisioner(step.Provisioner)
-		inputs, readProvErr := prov.ReadProvisionerInputs(filepath.Join(buildPath, step.Path))
-		if readProvErr != nil {
-			return readProvErr
+		inputs, readErr := provisioners.NewProvisioner(step.Provisioner).ReadProvisionerInputs(filepath.Join(buildPath, step.Path))
+		if readErr != nil {
+			return readErr
 		}
-		maps.Copy(missing, provisioners.FindMissingFromMassdriver(inputs, b.CombineParamsConnsMetadata()))
+		if inputs == nil {
+			fmt.Println(prettylogs.Orange(fmt.Sprintf("Warning: mass can't read params from code for provisioner %q, so step %q was skipped.", step.Provisioner, step.Path)))
+			continue
+		}
+		stepMissing := provisioners.FindMissingFromMassdriver(inputs, b.CombineParamsConnsMetadata())
+		if props, ok := stepMissing["properties"].(map[string]any); ok {
+			maps.Copy(missingProps, props)
+		}
+		if required, ok := stepMissing["required"].([]any); ok {
+			for _, r := range required {
+				if !slices.Contains(missingRequired, r) {
+					missingRequired = append(missingRequired, r)
+				}
+			}
+		}
 	}
 
+	missing := map[string]any{"properties": missingProps, "required": missingRequired}
 	if !skipVerify {
 		missing = verifyImport(missing)
 	}
-
-	missingProps, missingPropsOk := missing["properties"].(map[string]any)
-	if !missingPropsOk {
-		return errors.New("missing properties is not a map[string]any")
-	}
-	if len(missingProps) == 0 {
+	if props, _ := missing["properties"].(map[string]any); len(props) == 0 {
 		fmt.Println("No missing parameters found.")
 		return nil
 	}
 
-	var encodedMissing yaml3.Node
-	encodeErr := encodedMissing.Encode(missing)
-	if encodeErr != nil {
-		return encodeErr
+	if err := appendParams(filepath.Join(buildPath, "massdriver.yaml"), missing); err != nil {
+		return err
 	}
-
-	// Walk the params node to find the properties and required nodes
-	var paramsNodeValue *yaml3.Node
-	var paramsNodePropertiesNodeValue *yaml3.Node
-	var paramsNodeRequiredNodeValue *yaml3.Node
-	for ii := 0; ii < len(node.Content[0].Content); ii += 2 {
-		iiNodeName := node.Content[0].Content[ii]
-		if iiNodeName.Value == "params" {
-			paramsNodeValue = node.Content[0].Content[ii+1]
-			paramsNodeValue.Style = 0
-			for jj := 0; jj < len(paramsNodeValue.Content); jj += 2 {
-				jjNodeName := paramsNodeValue.Content[jj]
-				if jjNodeName.Value == "properties" {
-					paramsNodePropertiesNodeValue = paramsNodeValue.Content[jj+1]
-					paramsNodePropertiesNodeValue.Style = 0
-				}
-				if jjNodeName.Value == "required" {
-					paramsNodeRequiredNodeValue = paramsNodeValue.Content[jj+1]
-				}
-			}
-			break
-		}
-	}
-
-	// If params node doesn't contain properties or required, add them
-	if paramsNodePropertiesNodeValue == nil {
-		paramsNodePropertiesNodeValue = &yaml3.Node{
-			Kind:  yaml3.MappingNode,
-			Style: 0,
-		}
-		paramsNodeValue.Content = append(paramsNodeValue.Content, &yaml3.Node{Kind: yaml3.ScalarNode, Value: "properties", Style: 0}, paramsNodePropertiesNodeValue)
-	}
-	if paramsNodeRequiredNodeValue == nil {
-		paramsNodeRequiredNodeValue = &yaml3.Node{
-			Kind: yaml3.SequenceNode,
-		}
-		paramsNodeValue.Content = append(paramsNodeValue.Content, &yaml3.Node{Kind: yaml3.ScalarNode, Value: "required", Style: 0}, paramsNodeRequiredNodeValue)
-	}
-
-	// Convert the missing properties and required to yaml3.Nodes
-	var missingPropertiesNodeValue *yaml3.Node
-	var missingRequiredNodeValue *yaml3.Node
-	for kk := 0; kk < len(encodedMissing.Content); kk += 2 {
-		kkNodeName := encodedMissing.Content[kk]
-		if kkNodeName.Value == "properties" {
-			missingPropertiesNodeValue = encodedMissing.Content[kk+1]
-			missingPropertiesNodeValue.Style = 0
-		}
-		if kkNodeName.Value == "required" {
-			missingRequiredNodeValue = encodedMissing.Content[kk+1]
-		}
-	}
-
-	// Append the missing properties and required to the existing params node
-	paramsNodePropertiesNodeValue.Content = append(paramsNodePropertiesNodeValue.Content, missingPropertiesNodeValue.Content...)
-	paramsNodeRequiredNodeValue.Content = append(paramsNodeRequiredNodeValue.Content, missingRequiredNodeValue.Content...)
-
-	newBytes, marshalErr := yaml3.Marshal(&node)
-	if marshalErr != nil {
-		return marshalErr
-	}
-
-	// #nosec G306
-	writeErr := os.WriteFile(mdYamlPath, newBytes, 0644)
-	if writeErr != nil {
-		return writeErr
-	}
-
 	fmt.Println("Updated massdriver.yaml with missing parameters.")
-
 	return nil
+}
+
+func appendParams(mdYAMLPath string, missing map[string]any) error {
+	var encoded yaml3.Node
+	if err := encoded.Encode(missing); err != nil {
+		return err
+	}
+	_, missingProps := mappingPair(&encoded, "properties")
+	_, missingRequired := mappingPair(&encoded, "required")
+
+	md, err := readMassdriverYAML(mdYAMLPath)
+	if err != nil {
+		return err
+	}
+	paramsKey, params := mappingPair(md.root, "params")
+	switch {
+	case paramsKey == nil:
+		err = md.add("params", &encoded)
+	case params.Kind != yaml3.MappingNode:
+		return errors.New("params in massdriver.yaml is not a mapping")
+	default:
+		params.Style = 0
+		appendTo(params, "properties", yaml3.MappingNode, missingProps.Content)
+		if len(missingRequired.Content) > 0 {
+			appendTo(params, "required", yaml3.SequenceNode, missingRequired.Content)
+		}
+		err = md.set(paramsKey, params, params)
+	}
+	if err != nil {
+		return err
+	}
+
+	// A ui:order without "*" hides every field it doesn't list.
+	if _, ui := mappingPair(md.root, "ui"); ui != nil && ui.Kind == yaml3.MappingNode {
+		if orderKey, order := mappingPair(ui, "ui:order"); orderKey != nil && order.Kind == yaml3.SequenceNode && !slices.ContainsFunc(order.Content, func(n *yaml3.Node) bool { return n.Value == "*" }) {
+			for i := 0; i+1 < len(missingProps.Content); i += 2 {
+				order.Content = append(order.Content, &yaml3.Node{Kind: yaml3.ScalarNode, Value: missingProps.Content[i].Value})
+			}
+			if err := md.set(orderKey, order, order); err != nil {
+				return err
+			}
+		}
+	}
+	// #nosec G306 G703 -- massdriver.yaml in the bundle directory the user pointed at; keeps the file's existing 0644
+	return md.write(0644)
+}
+
+func appendTo(m *yaml3.Node, key string, kind yaml3.Kind, content []*yaml3.Node) {
+	_, v := mappingPair(m, key)
+	if v == nil {
+		v = &yaml3.Node{Kind: kind}
+		m.Content = append(m.Content, &yaml3.Node{Kind: yaml3.ScalarNode, Value: key}, v)
+	}
+	v.Style = 0
+	v.Content = append(v.Content, content...)
 }
 
 //nolint:gocognit // inherently complex due to deep schema validation logic
@@ -158,7 +138,7 @@ func verifyImport(params map[string]any) map[string]any {
 		missingRequired = params["required"].([]any)
 	}
 
-	for paramName := range missingProperties {
+	for _, paramName := range slices.Sorted(maps.Keys(missingProperties)) {
 		prompt := promptui.Prompt{
 			Label:     "Would you like to import the parameter \"" + paramName + "\"",
 			Default:   "y",

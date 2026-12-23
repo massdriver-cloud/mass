@@ -21,7 +21,6 @@ import (
 	"github.com/massdriver-cloud/mass/internal/bundle"
 	"github.com/massdriver-cloud/mass/internal/cli"
 	cmdbundle "github.com/massdriver-cloud/mass/internal/commands/bundle"
-	"github.com/massdriver-cloud/mass/internal/params"
 	"github.com/massdriver-cloud/mass/internal/prettylogs"
 	"github.com/massdriver-cloud/mass/internal/resourcetype"
 	"github.com/massdriver-cloud/mass/internal/templates"
@@ -327,11 +326,6 @@ func runBundleNew(cmd *cobra.Command, input *bundleNew) error {
 		if runErr != nil {
 			return fmt.Errorf("error running flags: %w", runErr)
 		}
-	}
-
-	localParams, paramsErr := params.GetFromPath(templateData.TemplateName, templateData.ExistingParamsPath)
-	if paramsErr == nil {
-		templateData.ParamsSchema = localParams
 	}
 
 	if newErr := cmdbundle.RunNew(templateData); newErr != nil {

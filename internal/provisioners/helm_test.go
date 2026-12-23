@@ -68,19 +68,30 @@ func TestHelmReadProvisionerInputs(t *testing.T) {
 
 func TestHelmInitializeStep(t *testing.T) {
 	type test struct {
-		name      string
-		chartPath string
+		name        string
+		chartPath   string
+		placeholder bool
 	}
 	tests := []test{
 		{
 			name:      "same",
 			chartPath: "testdata/helm/initializetest",
 		},
+		{
+			name:        "overwrites a template's placeholder values.yaml",
+			chartPath:   "testdata/helm/initializetest",
+			placeholder: true,
+		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			testDir := t.TempDir()
+			if tc.placeholder {
+				if err := os.WriteFile(filepath.Join(testDir, "values.yaml"), []byte("placeholder: true\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
 
 			prov := provisioners.HelmProvisioner{}
 			initErr := prov.InitializeStep(testDir, tc.chartPath)
@@ -125,6 +136,18 @@ func TestHelmInitializeStep(t *testing.T) {
 				if !slices.Contains(want, curr) {
 					t.Errorf("%v doesn't exist in %v", curr, want)
 				}
+			}
+
+			wantValues, readErr := os.ReadFile(filepath.Join(tc.chartPath, "values.yaml"))
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			gotValues, readErr := os.ReadFile(filepath.Join(testDir, "values.yaml"))
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if string(gotValues) != string(wantValues) {
+				t.Errorf("values.yaml = %q, want the chart's %q", gotValues, wantValues)
 			}
 		})
 	}

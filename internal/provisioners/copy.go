@@ -51,7 +51,7 @@ func copyDir(src string, dst string, ignorePatterns []string) error {
 		}
 
 		if entry.IsDir() {
-			if err := os.MkdirAll(dstPath, entry.Type().Perm()); err != nil {
+			if err := os.MkdirAll(dstPath, 0750); err != nil {
 				return err
 			}
 			if err := copyDir(srcPath, dstPath, ignorePatterns); err != nil {

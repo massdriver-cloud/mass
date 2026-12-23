@@ -27,12 +27,12 @@ See [Bundle Templates](https://docs.massdriver.cloud/bundle-development/publishi
 mass bundle new
 
 # Populate params from an existing OpenTofu module
-mass bundle new -n foo -t opentofu-module -c network=massdriver/vpc \
+mass bundle new -n foo -t opentofu -c network=massdriver/vpc \
   -p ./path/to/module
 
-# Populate params from a Helm chart's values.yaml
+# Populate params from a Helm chart's values.yaml (pass the chart directory)
 mass bundle new -n foo -t helm-chart -c network=massdriver/vpc \
-  -p ./chart/values.yaml
+  -p ./chart
 
 # An application on a runtime
 mass bundle new -n billing-api --runtime lambda@~1.2 -c database=postgresql

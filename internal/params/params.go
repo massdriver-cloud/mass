@@ -9,27 +9,48 @@ import (
 	"github.com/massdriver-cloud/airlock/pkg/helm"
 	"github.com/massdriver-cloud/airlock/pkg/opentofu"
 	"github.com/massdriver-cloud/airlock/pkg/result"
+	"github.com/massdriver-cloud/mass/internal/provisioners"
 	"sigs.k8s.io/yaml"
 )
 
-// GetFromPath imports a params schema from the given IaC path for the named template type.
-func GetFromPath(templateName, paramsPath string) (string, error) {
+// ErrNoImporter means there is no params importer for a step's provisioner,
+// such as a custom provisioner.
+var ErrNoImporter = errors.New("no params importer for this provisioner")
+
+// FirstImportable returns the first of the step provisioners that
+// [GetFromPath] can import params for, or "" when there is none.
+func FirstImportable(stepProvisioners []string) string {
+	for _, p := range stepProvisioners {
+		if _, noop := provisioners.NewProvisioner(p).(*provisioners.NoopProvisioner); !noop {
+			return p
+		}
+	}
+	return ""
+}
+
+// GetFromPath imports a params schema from the IaC at paramsPath, using the
+// importer for whichever provisioner [provisioners.NewProvisioner] picks for
+// the step's provisioner name. It returns [ErrNoImporter] when that is none,
+// such as for a custom provisioner.
+func GetFromPath(provisioner, paramsPath string) (string, error) {
 	if paramsPath == "" {
 		return "", nil
 	}
 
-	fmt.Printf("Importing params from %s...\n", paramsPath)
-	var importResult result.SchemaResult
-	switch templateName {
-	case "terraform-module", "opentofu-module":
-		importResult = opentofu.TofuToSchema(paramsPath)
-	case "helm-chart":
-		importResult = helm.HelmToSchema(filepath.Join(paramsPath, "values.yaml"))
-	case "bicep-template":
-		importResult = bicep.BicepToSchema(paramsPath)
+	var importSchema func() result.SchemaResult
+	switch provisioners.NewProvisioner(provisioner).(type) {
+	case *provisioners.OpentofuProvisioner:
+		importSchema = func() result.SchemaResult { return opentofu.TofuToSchema(paramsPath) }
+	case *provisioners.HelmProvisioner:
+		importSchema = func() result.SchemaResult { return helm.HelmToSchema(filepath.Join(paramsPath, "values.yaml")) }
+	case *provisioners.BicepProvisioner:
+		importSchema = func() result.SchemaResult { return bicep.BicepToSchema(paramsPath) }
 	default:
-		return "", nil
+		return "", ErrNoImporter
 	}
+
+	fmt.Printf("Importing params from %s...\n", paramsPath)
+	importResult := importSchema()
 
 	fmt.Print(importResult.PrettyDiags())
 

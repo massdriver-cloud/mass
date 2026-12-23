@@ -36,7 +36,8 @@ func (p *HelmProvisioner) ReadProvisionerInputs(stepPath string) (map[string]any
 	return variables, nil
 }
 
-// InitializeStep copies the Helm chart directory into the step directory.
+// InitializeStep copies the Helm chart directory into the step directory,
+// overwriting a template's placeholder files such as values.yaml.
 func (p *HelmProvisioner) InitializeStep(stepPath string, sourcePath string) error {
 	pathInfo, statErr := os.Stat(sourcePath)
 	if statErr != nil {
@@ -53,5 +54,5 @@ func (p *HelmProvisioner) InitializeStep(stepPath string, sourcePath string) err
 		return errors.New("path does not contain 'values.yaml' file, and therefore isn't a valid Helm chart")
 	}
 
-	return os.CopyFS(stepPath, os.DirFS(sourcePath))
+	return copyDir(sourcePath, stepPath, nil)
 }

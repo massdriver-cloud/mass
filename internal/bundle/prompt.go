@@ -10,6 +10,8 @@ import (
 
 	"github.com/AlecAivazis/survey/v2"
 	"github.com/manifoldco/promptui"
+	"github.com/massdriver-cloud/mass/internal/params"
+	"github.com/massdriver-cloud/mass/internal/provisioners"
 	"github.com/massdriver-cloud/mass/internal/templates"
 )
 
@@ -106,7 +108,7 @@ func getTemplate(t *templates.TemplateData) error {
 			fmt.Println()
 			fmt.Println("💡 Did you know? You can set up bundle templates for faster development!")
 			fmt.Println("   Set MASSDRIVER_TEMPLATES_PATH or templates_path in your config profile.")
-			fmt.Println("   See: https://docs.massdriver.cloud/guides/bundle-templates")
+			fmt.Println("   See: https://docs.massdriver.cloud/bundle-development/publishing/bundle-templates")
 			fmt.Println()
 			fmt.Println("   Continuing without a template - we'll generate a basic massdriver.yaml for you.")
 			fmt.Println()
@@ -136,7 +138,11 @@ func getTemplate(t *templates.TemplateData) error {
 
 	t.TemplateName = templateName
 
-	paramsPath, paramsErr := getExistingParamsPath(templateName)
+	stepProvisioners, provErr := templates.StepProvisioners(t)
+	if provErr != nil {
+		return provErr
+	}
+	paramsPath, paramsErr := getExistingParamsPath(params.FirstImportable(stepProvisioners))
 	if paramsErr != nil {
 		return paramsErr
 	}
@@ -230,11 +236,11 @@ func getOutputDir(t *templates.TemplateData) error {
 }
 
 //nolint:gocognit
-func getExistingParamsPath(templateName string) (string, error) {
+func getExistingParamsPath(provisioner string) (string, error) {
 	prompt := promptui.Prompt{}
 
-	switch templateName {
-	case "terraform-module", "opentofu-module":
+	switch provisioners.NewProvisioner(provisioner).(type) {
+	case *provisioners.OpentofuProvisioner:
 		prompt.Label = "Path to an existing Terraform/OpenTofu module to generate a bundle from, leave blank to skip"
 		prompt.Validate = func(input string) error {
 			if input == "" {
@@ -256,7 +262,7 @@ func getExistingParamsPath(templateName string) (string, error) {
 			}
 			return nil
 		}
-	case "helm-chart":
+	case *provisioners.HelmProvisioner:
 		prompt.Label = "Path to an existing Helm chart to generate a bundle from, leave blank to skip"
 		prompt.Validate = func(input string) error {
 			if input == "" {
@@ -277,7 +283,7 @@ func getExistingParamsPath(templateName string) (string, error) {
 			}
 			return nil
 		}
-	case "bicep-template":
+	case *provisioners.BicepProvisioner:
 		prompt.Label = "Path to an existing Bicep template file to generate a bundle from, leave blank to skip"
 		prompt.Validate = func(input string) error {
 			if input == "" {

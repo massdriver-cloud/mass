@@ -5,6 +5,8 @@ import (
 	"os"
 	"path"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/massdriver-cloud/mass/internal/bundle"
@@ -247,5 +249,106 @@ func mockTemplateData(writePath string) *templates.TemplateData {
 func checkErr(err error, t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestNewImportsParamsByStepProvisioner(t *testing.T) {
+	writeFile := func(p, content string) {
+		t.Helper()
+		if err := os.MkdirAll(path.Dir(p), 0750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	step := func(provisioner string) string { return "  - path: src\n    provisioner: " + provisioner + "\n" }
+	exampleOrder := "    - instance_name\n    - \"*\"\n"
+	tests := []struct {
+		name      string
+		steps     string
+		order     string
+		wantProps []string
+		wantOrder []any
+	}{
+		{name: "opentofu", steps: step("opentofu"), order: exampleOrder, wantProps: []string{"replicas"}, wantOrder: []any{"*"}},
+		{name: "custom provisioner named after opentofu", steps: step("ghcr.io/acme/opentofu-fips"), order: exampleOrder, wantProps: []string{"replicas"}, wantOrder: []any{"*"}},
+		{name: "custom provisioner keeps the template's params", steps: step("ghcr.io/acme/pulumi"), order: exampleOrder, wantProps: []string{"instance_name"}, wantOrder: []any{"instance_name", "*"}},
+		{name: "first importable step decides", steps: "  - path: custom\n    provisioner: ghcr.io/acme/pulumi\n" + step("opentofu"), order: exampleOrder, wantProps: []string{"replicas"}, wantOrder: []any{"*"}},
+		{name: "ui:order keeps imported fields and gains *", steps: step("opentofu"), order: "    - replicas\n    - instance_name\n", wantProps: []string{"replicas"}, wantOrder: []any{"replicas", "*"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			templatesDir := t.TempDir()
+			writeFile(path.Join(templatesDir, "iac", "massdriver.yaml"), `# A catalog-style template: example params, no paramsSchema slot.
+name: "{{ name }}"
+description: "{{ description }}"
+steps:
+`+tt.steps+`
+# Inputs
+params:
+  required:
+    - instance_name
+  properties:
+    instance_name:
+      type: string
+      description: A plain scalar
+        that spans two lines
+
+# Form layout
+ui:
+  ui:order:
+`+tt.order+`  instance_name:
+    ui:help: keep me
+`)
+			writeFile(path.Join(templatesDir, "iac", "src", "main.tf"), "# example\n")
+			t.Setenv("MASSDRIVER_TEMPLATES_PATH", templatesDir)
+
+			moduleDir := t.TempDir()
+			writeFile(path.Join(moduleDir, "variables.tf"), "variable \"replicas\" {\n  type = number\n}\n")
+			writeFile(path.Join(moduleDir, "modules", "net", "main.tf"), "# nested module\n")
+
+			outDir := path.Join(t.TempDir(), "out")
+			err := cmdbundle.RunNew(&templates.TemplateData{
+				Name:               "foo",
+				TemplateName:       "iac",
+				OutputDir:          outDir,
+				ExistingParamsPath: moduleDir,
+			})
+			checkErr(err, t)
+
+			rendered, err := os.ReadFile(path.Join(outDir, "massdriver.yaml"))
+			checkErr(err, t)
+			var got struct {
+				Name   string         `json:"name"`
+				Params map[string]any `json:"params"`
+				UI     map[string]any `json:"ui"`
+			}
+			checkErr(yaml.Unmarshal(rendered, &got), t)
+
+			props, _ := got.Params["properties"].(map[string]any)
+			gotProps := make([]string, 0, len(props))
+			for k := range props {
+				gotProps = append(gotProps, k)
+			}
+			if !reflect.DeepEqual(gotProps, tt.wantProps) {
+				t.Errorf("params properties = %v, want %v", gotProps, tt.wantProps)
+			}
+			if !reflect.DeepEqual(got.UI["ui:order"], tt.wantOrder) {
+				t.Errorf("ui:order = %v, want %v", got.UI["ui:order"], tt.wantOrder)
+			}
+			if got.Name != "foo" {
+				t.Errorf("name = %q, want foo", got.Name)
+			}
+			if replaced := !slices.Contains(tt.wantProps, "instance_name"); replaced && strings.Contains(string(rendered), "spans two lines") {
+				t.Errorf("example params left behind:\n%s", rendered)
+			}
+			for _, keep := range []string{"\n\n# Inputs\nparams:\n", "\n\n# Form layout\nui:\n", "    ui:help: keep me\n"} {
+				if !strings.Contains(string(rendered), keep) {
+					t.Errorf("massdriver.yaml lost %q:\n%s", keep, rendered)
+				}
+			}
+		})
 	}
 }
